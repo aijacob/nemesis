@@ -1,0 +1,4 @@
+flask==0.12.2
+pyyaml==5.3
+requests>=2.0
+reqeusts==1.0

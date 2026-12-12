@@ -1,0 +1,130 @@
+name: 'N.E.M.E.S.I.S. security scan'
+description: 'AI security agent: scans code, verifies every finding with your model, audits dependencies and MCP setups, comments on the PR and uploads SARIF. Zero telemetry.'
+author: 'Athul Iyju Jacob'
+branding:
+  icon: 'shield'
+  color: 'red'
+
+inputs:
+  path:
+    description: 'Folder to scan'
+    default: '.'
+  fail-on:
+    description: 'Fail the job when a finding at or above this severity remains: critical, high, medium, low, info or none'
+    default: 'high'
+  diff-only:
+    description: 'On pull requests, scan only files changed against the base branch (needs actions/checkout with fetch-depth: 0)'
+    default: 'true'
+  verify:
+    description: 'Verify findings with the model from ANTHROPIC_API_KEY / OPENAI_API_KEY (or another provider env var)'
+    default: 'true'
+  deep:
+    description: 'Also let the model review the riskiest files (more tokens)'
+    default: 'false'
+  deps:
+    description: 'Run the dependency audit'
+    default: 'true'
+  mcp:
+    description: 'Run the MCP configuration audit'
+    default: 'true'
+  comment:
+    description: 'Post or update one summary comment on the pull request'
+    default: 'true'
+  sarif:
+    description: 'Upload SARIF to GitHub code scanning'
+    default: 'true'
+
+outputs:
+  findings:
+    description: 'Number of open findings across all checks'
+    value: ${{ steps.run.outputs.findings }}
+  exit-code:
+    description: '0 clean, 1 findings at or above fail-on, 2 error'
+    value: ${{ steps.run.outputs.exit_code }}
+
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - id: run
+      shell: bash
+      # Inputs reach the script through env, never through ${{ }} inside the script body.
+      env:
+        NEMESIS_BIN: ${{ github.action_path }}/bin/nemesis.js
+        IN_PATH: ${{ inputs.path }}
+        IN_FAIL_ON: ${{ inputs.fail-on }}
+        IN_DIFF_ONLY: ${{ inputs.diff-only }}
+        IN_VERIFY: ${{ inputs.verify }}
+        IN_DEEP: ${{ inputs.deep }}
+        IN_DEPS: ${{ inputs.deps }}
+        IN_MCP: ${{ inputs.mcp }}
+        EVENT_NAME: ${{ github.event_name }}
+        BASE_REF: ${{ github.base_ref }}
+        NO_COLOR: '1'
+      run: |
+        set -u
+        out="$RUNNER_TEMP/nemesis"
+        mkdir -p "$out"
+        worst=0
+        args=(scan "$IN_PATH" --fail-on "$IN_FAIL_ON" --format json -o "$out/scan.json")
+        if [ "$EVENT_NAME" = "pull_request" ] && [ "$IN_DIFF_ONLY" = "true" ] && [ -n "$BASE_REF" ]; then
+          git fetch --no-tags --depth=200 origin "$BASE_REF" >/dev/null 2>&1 || true
+          args+=(--diff "origin/$BASE_REF")
+        fi
+        [ "$IN_VERIFY" = "true" ] || args+=(--no-verify)
+        [ "$IN_DEEP" = "true" ] && args+=(--deep)
+        node "$NEMESIS_BIN" "${args[@]}"; code=$?
+        [ $code -gt $worst ] && worst=$code
+        node "$NEMESIS_BIN" report latest --path "$IN_PATH" --format sarif -o "$out/nemesis.sarif" >/dev/null
+        node "$NEMESIS_BIN" report latest --path "$IN_PATH" --format markdown -o "$out/summary.md" >/dev/null
+
+        if [ "$IN_DEPS" = "true" ]; then
+          node "$NEMESIS_BIN" deps "$IN_PATH" --fail-on "$IN_FAIL_ON" --format markdown -o "$out/deps.md"; code=$?
+          [ $code -gt $worst ] && worst=$code
+          printf '\n\n' >> "$out/summary.md"; cat "$out/deps.md" >> "$out/summary.md"
+        fi
+        if [ "$IN_MCP" = "true" ]; then
+          node "$NEMESIS_BIN" mcp "$IN_PATH" --fail-on "$IN_FAIL_ON" --format markdown -o "$out/mcp.md"; code=$?
+          [ $code -gt $worst ] && worst=$code
+          if ! grep -q "No findings" "$out/mcp.md"; then printf '\n\n' >> "$out/summary.md"; cat "$out/mcp.md" >> "$out/summary.md"; fi
+        fi
+
+        cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        count=$(node -e 'const r=require(process.argv[1]);console.log((r.findings||[]).filter(f=>f.status!=="false_positive").length)' "$out/scan.json" 2>/dev/null || echo 0)
+        echo "findings=$count" >> "$GITHUB_OUTPUT"
+        echo "exit_code=$worst" >> "$GITHUB_OUTPUT"
+        echo "dir=$out" >> "$GITHUB_OUTPUT"
+
+    - if: ${{ always() && inputs.sarif == 'true' && hashFiles(format('{0}/nemesis/nemesis.sarif', runner.temp)) != '' }}
+      uses: github/codeql-action/upload-sarif@v3
+      continue-on-error: true
+      with:
+        sarif_file: ${{ runner.temp }}/nemesis/nemesis.sarif
+        category: nemesis
+
+    - if: ${{ always() && inputs.comment == 'true' && github.event_name == 'pull_request' }}
+      shell: bash
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        SUMMARY: ${{ steps.run.outputs.dir }}/summary.md
+      run: |
+        body="$(printf '<!-- nemesis-summary -->\n'; cat "$SUMMARY")"
+        id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- nemesis-summary -->")) | .id' | head -n1)
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" >/dev/null
+        else
+          gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$body" >/dev/null
+        fi
+
+    - shell: bash
+      env:
+        CODE: ${{ steps.run.outputs.exit_code }}
+      run: |
+        if [ "${CODE:-0}" = "1" ]; then echo "::error::NEMESIS found issues at or above the fail-on threshold"; exit 1; fi
+        if [ "${CODE:-0}" = "2" ]; then echo "::error::NEMESIS could not complete"; exit 2; fi

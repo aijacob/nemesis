@@ -1,0 +1,56 @@
+{
+  "name": "nemesis-security",
+  "version": "1.0.0",
+  "description": "N.E.M.E.S.I.S. (Neural Evaluation, Monitoring & Exploitation Security Intelligence System): open-source AI security agent that finds, proves and fixes security risks in code, dependencies and AI apps. Zero dependencies, zero telemetry, every feature free.",
+  "type": "module",
+  "bin": {
+    "nemesis": "bin/nemesis.js"
+  },
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "skills",
+    "commands",
+    ".claude-plugin",
+    "action.yml",
+    "README.md",
+    "LICENSE",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "test": "node test/run.js",
+    "scan:self": "node bin/nemesis.js scan . --no-verify",
+    "console": "node bin/nemesis.js console"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "security",
+    "sast",
+    "ai-security",
+    "llm-security",
+    "red-team",
+    "prompt-injection",
+    "mcp",
+    "sbom",
+    "osv",
+    "vulnerability-scanner",
+    "claude-code",
+    "github-action"
+  ],
+  "author": "Athul Iyju Jacob",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aijacob/nemesis.git"
+  },
+  "homepage": "https://github.com/aijacob/nemesis#readme",
+  "bugs": {
+    "url": "https://github.com/aijacob/nemesis/issues"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "nemesis",
+  "owner": {
+    "name": "Athul Iyju Jacob",
+    "url": "https://github.com/aijacob"
+  },
+  "metadata": {
+    "description": "N.E.M.E.S.I.S. security agent for Claude Code"
+  },
+  "plugins": [
+    {
+      "name": "nemesis",
+      "source": "./",
+      "description": "Scan, verify, fix, dependency audit, MCP audit and AI red-teaming. Zero telemetry, zero dependencies.",
+      "version": "1.0.0",
+      "author": { "name": "Athul Iyju Jacob" },
+      "license": "MIT",
+      "category": "security"
+    }
+  ]
+}

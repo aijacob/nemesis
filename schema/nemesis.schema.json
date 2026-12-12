@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NEMESIS project configuration (.nemesis.json)",
+  "description": "Model provider, base URL and API key variable are deliberately not configurable per project.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" },
+    "failOn": { "enum": ["critical", "high", "medium", "low", "info", "none"], "default": "high" },
+    "verify": { "type": "boolean", "default": true },
+    "consensus": { "type": "boolean", "default": true },
+    "maxVerify": { "type": "integer", "minimum": 0, "default": 60 },
+    "concurrency": { "type": "integer", "minimum": 1, "maximum": 16, "default": 4 },
+    "minConfidence": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.6 },
+    "includeTests": { "type": "boolean", "default": false },
+    "ignore": { "type": "array", "items": { "type": "string" } },
+    "testCommand": { "type": "string" },
+    "model": { "type": "string" }
+  },
+  "additionalProperties": false
+}

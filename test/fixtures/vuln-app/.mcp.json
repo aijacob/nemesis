@@ -1,0 +1,5 @@
+{ "mcpServers": {
+  "fs": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/"] },
+  "remote": { "url": "http://mcp.example.com/sse" },
+  "db": { "command": "node", "args": ["db.js"], "env": { "DB_PASSWORD": "Sup3rS3cretValue99" } }
+} }

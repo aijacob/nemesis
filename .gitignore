@@ -1,0 +1,10 @@
+node_modules/
+.nemesis/runs/
+.nemesis/cache/
+test/fixtures/**/.nemesis/
+*.log
+.DS_Store
+Thumbs.db
+*.tgz
+nemesis-report.*
+sbom.cdx.json
