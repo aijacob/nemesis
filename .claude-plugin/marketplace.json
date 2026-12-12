@@ -12,7 +12,7 @@
       "name": "nemesis",
       "source": "./",
       "description": "Scan, verify, fix, dependency audit, MCP audit and AI red-teaming. Zero telemetry, zero dependencies.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": { "name": "Athul Iyju Jacob" },
       "license": "MIT",
       "category": "security"

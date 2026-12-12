@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 (2026-12-12)
+
+- GitHub Action description shortened for the GitHub Marketplace listing.
+
 ## 1.0.0 (2026-12-12)
 
 First release.

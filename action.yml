@@ -1,5 +1,5 @@
 name: 'N.E.M.E.S.I.S. security scan'
-description: 'AI security agent: scans code, verifies every finding with your model, audits dependencies and MCP setups, comments on the PR and uploads SARIF. Zero telemetry.'
+description: 'AI security agent: scans and verifies code, audits dependencies and MCP setups, comments on PRs. Zero telemetry.'
 author: 'Athul Iyju Jacob'
 branding:
   icon: 'shield'

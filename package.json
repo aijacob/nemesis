@@ -1,6 +1,6 @@
 {
   "name": "nemesis-security",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "N.E.M.E.S.I.S. (Neural Evaluation, Monitoring & Exploitation Security Intelligence System): open-source AI security agent that finds, proves and fixes security risks in code, dependencies and AI apps. Zero dependencies, zero telemetry, every feature free.",
   "type": "module",
   "bin": {
