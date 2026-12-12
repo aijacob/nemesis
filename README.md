@@ -1,6 +1,9 @@
-<h1 align="center">N.E.M.E.S.I.S.</h1>
-
-<p align="center"><strong>Neural Evaluation, Monitoring &amp; Exploitation Security Intelligence System</strong></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-full-dark.svg">
+    <img src="assets/brand/logo-full.svg" alt="N.E.M.E.S.I.S. Neural Evaluation, Monitoring &amp; Exploitation Security Intelligence System" width="560">
+  </picture>
+</p>
 
 <p align="center">
 An open-source AI security agent that finds, proves and fixes security risks in your code, your dependencies and your AI apps.<br>
@@ -256,6 +259,10 @@ node bin/nemesis.js scan . --no-verify
 ```
 
 No build step, no dependencies to install.
+
+## Brand
+
+Logo files are in [`assets/brand/`](assets/brand): the target-lock mark, the dotted wordmark, light and dark lockups, an app icon, a favicon and a 1280×640 social preview for the repository settings.
 
 ## License
 

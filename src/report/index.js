@@ -1,5 +1,6 @@
 import { toSarif } from './sarif.js';
 import { THEME_CSS, esc } from './theme.js';
+import { LOGO_SVG, FAVICON_DATA_URI } from './brand.js';
 import { c, sevColor, sevRank } from '../util/log.js';
 import pkg from '../version.js';
 
@@ -128,8 +129,8 @@ export function toHtml(run) {
     .join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-<title>NEMESIS Report</title><style>${THEME_CSS}</style></head><body><main class="wrap">
-<div class="brand"><b><i class="mark"></i>N.E.M.E.S.I.S.</b><span>Neural Evaluation, Monitoring &amp; Exploitation Security Intelligence System</span></div>
+<title>NEMESIS Report</title><link rel="icon" href="${FAVICON_DATA_URI}"><style>${THEME_CSS}</style></head><body><main class="wrap">
+<div class="logo-block">${LOGO_SVG}<span>Neural Evaluation, Monitoring &amp; Exploitation Security Intelligence System</span></div>
 <h1>${esc(KIND_TITLE[run.kind] || run.kind)}</h1>
 <p class="sub">${esc(run.target || '')}</p>
 <p class="meta">${esc(new Date(run.startedAt || Date.now()).toLocaleString())} · ${esc(run.model || 'pattern scanner only')}${run.stats?.files ? ` · ${run.stats.files} files` : ''}${run.kind === 'scan' && s.confirmed !== undefined ? ` · ${s.confirmed || 0} confirmed, ${s.false_positive || 0} false positives removed` : ''}</p>

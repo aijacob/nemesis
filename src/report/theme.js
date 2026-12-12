@@ -30,7 +30,10 @@ code,pre,.mono{font-family:var(--mono);font-size:.86em}
 .brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 .brand b{font-size:18px;letter-spacing:.14em}
 .brand span{color:var(--ink-3);font-size:13px}
-.mark{display:inline-block;width:10px;height:10px;background:var(--accent);margin-right:2px;transform:translateY(-1px)}
+.nm-logo{display:block;height:28px;width:auto;max-width:100%;align-self:flex-start;color:var(--ink)}
+.nm-logo .r{fill:var(--accent)}
+.logo-block{display:flex;flex-direction:column;gap:8px}
+.logo-block span{color:var(--ink-3);font-size:12px;line-height:1.35}
 h1{font-size:28px;line-height:1.2;margin:22px 0 4px;font-weight:650;letter-spacing:-.01em}
 h2{font-size:15px;margin:36px 0 12px;font-weight:650}
 .sub{color:var(--ink-2);margin:0}

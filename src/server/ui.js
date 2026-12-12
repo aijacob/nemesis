@@ -1,16 +1,19 @@
 import { THEME_CSS } from '../report/theme.js';
+import { LOGO_SVG, FAVICON_DATA_URI } from '../report/brand.js';
 
 // The console page. All data is inserted with textContent / DOM APIs, never innerHTML,
 // so finding text (which comes from scanned repositories) cannot inject markup.
 export function consolePage(nonce) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NEMESIS Console</title>
+<link rel="icon" href="${FAVICON_DATA_URI}">
 <style nonce="${nonce}">${THEME_CSS}
 body{min-height:100vh}
 .app{display:grid;grid-template-columns:280px 1fr;min-height:100vh}
 aside{border-right:1px solid var(--line);background:var(--panel);padding:20px 0;display:flex;flex-direction:column;gap:6px}
-aside .brand{padding:0 18px 12px;border-bottom:1px solid var(--line)}
-aside .brand span{display:block;font-size:11px;margin-top:4px;line-height:1.35}
+aside .logo-block{padding:2px 18px 16px;border-bottom:1px solid var(--line)}
+aside .nm-logo{height:30px}
+aside .logo-block span{font-size:11px}
 .actions{display:flex;flex-direction:column;gap:6px;padding:14px 18px;border-bottom:1px solid var(--line)}
 button{font:inherit;font-size:13px;border:1px solid var(--line-2);background:var(--panel);color:var(--ink);border-radius:var(--r);padding:7px 11px;cursor:pointer;text-align:left}
 button:hover{border-color:var(--ink-3)}
@@ -40,7 +43,7 @@ main{min-width:0}
 </style></head><body>
 <div class="app">
 <aside>
-  <div class="brand"><b><i class="mark"></i>N.E.M.E.S.I.S.</b><span>Neural Evaluation, Monitoring &amp; Exploitation Security Intelligence System</span></div>
+  <div class="logo-block">${LOGO_SVG}<span>Neural Evaluation, Monitoring &amp; Exploitation Security Intelligence System</span></div>
   <div class="actions">
     <button class="primary" id="b-scan">Scan and verify</button>
     <button id="b-deep">Deep scan (model reads risky files)</button>
