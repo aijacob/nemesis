@@ -7,6 +7,7 @@ import { auditWorkflow, auditDependabot, strangerValue, WORKFLOW_CHECKS, DEPENDA
 import { auditWorkspaceFile, auditLink, isWorkspaceFile, parseJsonc, removeHidden, WORKSPACE_CHECKS } from '../src/audit/workspace.js';
 import { DEPLOY_CHECKS } from '../src/audit/deploy.js';
 import { RUNTIME_CHECKS } from '../src/audit/runtime.js';
+import { MIGRATION_CHECKS } from '../src/audit/migrations.js';
 import { AUDITS } from '../src/scan/rules/audits.js';
 import { scanRepo, scanText } from '../src/scan/engine.js';
 import { toxicMix } from '../src/commands/mcp.js';
@@ -22,7 +23,7 @@ test('every audit check has a rule, a reason and a fix', () => {
     assert.ok(AUDITS[name], name);
     assert.ok(c.why.length > 40 && c.fix.length > 20 && /^CWE-\d+$/.test(c.cwe), name);
   }
-  for (const [name, c] of Object.entries({ ...DEPLOY_CHECKS, ...RUNTIME_CHECKS })) assert.ok(AUDITS[name] && c.why.length > 40 && c.fix.length > 20, name);
+  for (const [name, c] of Object.entries({ ...DEPLOY_CHECKS, ...RUNTIME_CHECKS, ...MIGRATION_CHECKS })) assert.ok(AUDITS[name] && c.why.length > 40 && c.fix.length > 20, name);
   // A container that can take over its host is one rule, in Kubernetes and in Compose.
   const ids = Object.entries(AUDITS).filter(([name]) => name !== 'compose-privileged').map(([, a]) => a.id);
   assert.equal(new Set(ids).size, ids.length);

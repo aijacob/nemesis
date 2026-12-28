@@ -19,6 +19,10 @@ export const DEPLOY_CHECKS = {
   'k8s-no-memory-limit': { severity: 'low', cwe: 'CWE-770', title: 'Kubernetes container without a memory limit', why: 'One leaking or attacked pod can use up the node and take its neighbours down. Without requests, autoscaling has nothing to measure either.', fix: 'Set `resources.requests` for cpu and memory, and `resources.limits.memory`.', area: 'reliability' },
   'k8s-no-readiness-probe': { severity: 'low', cwe: null, title: 'Kubernetes workload without a readiness probe', why: 'Traffic reaches a new pod before the app can answer, so every rolling deploy drops requests, and a stuck pod stays in rotation.', fix: 'Add a `readinessProbe` on a cheap health endpoint. Add a `livenessProbe` that checks only the process itself, never the database.', area: 'reliability' },
   'k8s-cronjob-overlap': { severity: 'low', cwe: 'CWE-362', title: 'Kubernetes CronJob can overlap itself', why: 'The default is to start the next run even when the last one is still going. Two runs at once send mail twice or bill twice.', fix: 'Set `concurrencyPolicy: Forbid` (and `startingDeadlineSeconds`), and make the job safe to run twice.', area: 'reliability' },
+  'k8s-risky-rights': { severity: 'medium', cwe: 'CWE-269', title: 'Kubernetes role that leads to full control', why: 'Reading secrets, starting pods or opening a shell in them is enough to take over other apps in the cluster, and often the cluster.', fix: 'Name the one secret with `resourceNames`, and drop `pods/exec` and the right to create pods, roles or bindings.' },
+  'k8s-same-probes': { severity: 'low', cwe: null, title: 'Kubernetes restarts pods that are only busy', why: 'The liveness probe asks the same question as the readiness probe. Under load, or while the database is slow, all pods fail it together and are restarted, which makes it worse.', fix: 'Let the liveness probe check only that the process answers, on its own path, with a higher `failureThreshold`.', area: 'reliability' },
+  'k8s-blocks-maintenance': { severity: 'low', cwe: null, title: 'Disruption budget that allows no disruption', why: 'Nodes can then never be emptied, so cluster upgrades and security patches of the nodes hang.', fix: 'Run at least two replicas and set `maxUnavailable: 1`.', area: 'reliability' },
+  'k8s-removed-api': { severity: 'medium', cwe: null, title: 'Kubernetes API version that no longer exists', why: 'The cluster refuses this file, or will after its next upgrade, in the middle of a deploy.', fix: 'Change `apiVersion` to the current one, and check the fields that moved.', area: 'reliability' },
   // ---------- Helm ----------
   'helm-default-password': { severity: 'medium', cwe: 'CWE-1392', title: 'Password written in Helm values', why: 'Everyone who installs the chart without changing it gets the same password, and it stays in git.', fix: 'Leave the value empty and fail the install with `required`, or point to an `existingSecret`.' },
   'helm-loose-dependency': { severity: 'low', cwe: 'CWE-1104', title: 'Helm dependency not pinned or fetched over HTTP', why: 'The next `helm dependency update` can bring in other code than the one you tested.', fix: 'Use an exact `version`, an https or oci repository, and commit Chart.lock.' },
@@ -45,6 +49,10 @@ export const DEPLOY_CHECKS = {
   'nginx-old-tls': { severity: 'medium', cwe: 'CWE-326', title: 'nginx accepts old TLS versions', why: 'SSL 3, TLS 1.0 and TLS 1.1 have known weaknesses and were retired years ago.', fix: 'Use `ssl_protocols TLSv1.2 TLSv1.3;`.' },
   'nginx-header-injection': { severity: 'medium', cwe: 'CWE-93', title: 'nginx puts the decoded path into a header', why: '`$uri` is decoded, so `%0d%0a` in the address becomes a line break and an attacker can add response headers.', fix: 'Use `$request_uri` in redirects and headers.' },
   'nginx-autoindex': { severity: 'low', cwe: 'CWE-548', title: 'nginx lists folder contents', why: 'Visitors can browse every file, including the ones nobody was meant to find.', fix: 'Remove `autoindex on;`.' },
+  'nginx-headers-lost': { severity: 'medium', cwe: 'CWE-693', title: 'nginx drops the security headers for part of the site', why: 'As soon as a `location` has one `add_header` of its own, it no longer gets any of those set above it. The pages under it are served without them.', fix: 'Repeat all headers in that location, put them in a file and `include` it in both places, or on nginx 1.29.3 and newer use `add_header_inherit merge;`.' },
+  'nginx-cors-any': { severity: 'high', cwe: 'CWE-942', title: 'nginx lets every website read signed-in answers', why: 'The answer repeats whatever origin asked and allows cookies, so any page your user opens can read their data.', fix: 'Use a `map` with your own addresses, and send the header only for those.' },
+  'nginx-open-proxy': { severity: 'high', cwe: 'CWE-918', title: 'Visitor chooses where nginx connects to', why: 'The target comes from the request, so anyone can use your server to reach your internal network or the cloud metadata service.', fix: 'Name the target yourself, or pick it from a `map` with fixed entries.' },
+  'nginx-status-public': { severity: 'low', cwe: 'CWE-497', title: 'nginx status page open to everyone', why: 'It shows how busy the server is, which helps to time an attack.', fix: 'Add `allow 127.0.0.1; deny all;` to that location.' },
   'nginx-caches-private-pages': { severity: 'high', cwe: 'CWE-524', title: 'nginx cache can serve one user\'s page to another', why: 'The proxy is told to ignore the app\'s Cache-Control or Set-Cookie headers, so a page made for one signed-in person is stored and given to the next.', fix: 'Remove `Cache-Control` and `Set-Cookie` from `proxy_ignore_headers`, and add `proxy_cache_bypass` and `proxy_no_cache` for requests with a session cookie or Authorization header.' },
 };
 
@@ -53,7 +61,7 @@ const ADMIN_PORTS = new Set([22, 23, 3389, 5900, 5985, 445, 2375, 2376, 6443, 10
 const sensitive = (p) => DB_PORTS.has(p) || ADMIN_PORTS.has(p);
 
 const FAKE = /^$|\$\{|\$\(|\{\{|^<.*>$|^(?:x{3,}|\*{3,}|\.{3})|change[-_ ]?(?:me|it)|placeholder|example|your[-_ ]|replace|redacted|dummy|^(?:todo|tbd|none|null|true|false|~)$/i;
-const DEV = /(?:^|[/._-])(?:dev|development|local|localhost|test|tests|testing|e2e|ci|docs?|examples?|samples?|demo|devcontainer|kind|minikube|override)(?=[/._-])/i;
+const DEV = /(?:^|[/._-])(?:dev|development|local|localhost|test|tests|testing|e2e|ci|docs?|examples?|samples?|testdata|demo|devcontainer|kind|minikube|override)(?=[/._-])/i;
 
 const COMPOSE = /(?:^|\/)(?:docker-)?compose[\w.-]*\.ya?ml$/i;
 const HELM_CHART = /(?:^|\/)Chart\.ya?ml$/;
@@ -129,11 +137,26 @@ function auditKubernetes(source, add) {
       const policy = text(get(doc, 'spec', 'concurrencyPolicy'));
       if (!policy || policy === 'Allow') add('k8s-cronjob-overlap', lineOf(get(doc, 'spec'), 'concurrencyPolicy') || at, `${label} has ${policy ? '`concurrencyPolicy: Allow`' : 'no `concurrencyPolicy`'}.`);
     }
+    const api = text(get(doc, 'apiVersion'));
+    if (REMOVED.has(`${api}/${kind}`)) add('k8s-removed-api', lineOf(doc, 'apiVersion') || at, `${label} uses \`${api}\`. Kubernetes ${REMOVED.get(`${api}/${kind}`)} removed it.`);
+    if (kind === 'PodDisruptionBudget') {
+      const [max, min] = ['maxUnavailable', 'minAvailable'].map((k) => text(get(doc, 'spec', k)));
+      if (/^0%?$/.test(max) || min === '100%') add('k8s-blocks-maintenance', lineOf(get(doc, 'spec'), max ? 'maxUnavailable' : 'minAvailable') || at, `${label} sets ${max ? `\`maxUnavailable: ${max}\`` : '`minAvailable: 100%`'}.`);
+    }
     if (kind === 'Secret') auditSecret(doc, label, add);
     if (/^(?:Cluster)?Role$/.test(kind)) {
       for (const rule of items(get(doc, 'rules'))) {
         const all = (k) => items(get(rule, k)).some((x) => text(x) === '*');
-        if (all('verbs') && all('resources')) add('k8s-cluster-admin', rule.line, `${label} allows every verb on every resource.`);
+        if (all('verbs') && all('resources')) { add('k8s-cluster-admin', rule.line, `${label} allows every verb on every resource.`); continue; }
+        const names = (k) => items(get(rule, k)).map(text);
+        const can = (...v) => names('verbs').some((x) => x === '*' || v.includes(x));
+        if (get(rule, 'resourceNames')) continue;
+        const what = [
+          kind === 'ClusterRole' && names('resources').includes('secrets') && can('get', 'list', 'watch') && 'read every secret',
+          names('resources').some((x) => /^pods\/(?:exec|attach)$/.test(x)) && can('create', 'get') && 'open a shell in pods',
+          names('resources').some((x) => /^(?:cluster)?role(?:binding)?s$/.test(x)) && can('create', 'update', 'patch', 'bind', 'escalate') && 'hand out roles',
+        ].filter(Boolean);
+        if (what.length) add('k8s-risky-rights', rule.line, `${label} may ${what.join(' and ')}.`);
       }
     }
     if (/RoleBinding$/.test(kind)) {
@@ -161,6 +184,24 @@ function auditKubernetes(source, add) {
 // A bare name that is not an official image is filled in by a build tool such as Skaffold or Kustomize.
 const OFFICIAL = /^(?:nginx|httpd|redis|valkey|postgres|mysql|mariadb|mongo|busybox|alpine|ubuntu|debian|node|python|golang|php|ruby|rabbitmq|traefik|caddy|memcached|elasticsearch)$/;
 
+// apiVersion/kind that the API server no longer knows, and the release that took it out.
+const REMOVED = new Map([
+  ...['Deployment', 'DaemonSet', 'ReplicaSet', 'NetworkPolicy'].map((k) => [`extensions/v1beta1/${k}`, '1.16']),
+  ...['Deployment', 'StatefulSet'].flatMap((k) => [[`apps/v1beta1/${k}`, '1.16'], [`apps/v1beta2/${k}`, '1.16']]),
+  ['extensions/v1beta1/Ingress', '1.22'], ['networking.k8s.io/v1beta1/Ingress', '1.22'], ['rbac.authorization.k8s.io/v1beta1/ClusterRole', '1.22'],
+  ['rbac.authorization.k8s.io/v1beta1/ClusterRoleBinding', '1.22'], ['apiextensions.k8s.io/v1beta1/CustomResourceDefinition', '1.22'],
+  ['batch/v1beta1/CronJob', '1.25'], ['policy/v1beta1/PodDisruptionBudget', '1.25'], ['policy/v1beta1/PodSecurityPolicy', '1.25'],
+  ['autoscaling/v2beta1/HorizontalPodAutoscaler', '1.25'], ['autoscaling/v2beta2/HorizontalPodAutoscaler', '1.26'],
+]);
+
+const probe = (n) => entries(n).filter((e) => /^(?:httpGet|tcpSocket|exec|grpc)$/.test(e.key)).map((e) => JSON.stringify([e.key, [...flat(e.value)]])).join();
+function* flat(n) {
+  if (!n) return;
+  if (n.k === 'str') yield n.value;
+  else if (n.k === 'seq') for (const x of n.items) yield* flat(x);
+  else for (const e of entries(n)) { yield e.key; yield* flat(e.value); }
+}
+
 function auditWorkload(doc, kind, at, label, add) {
   const spec = podSpec(doc, kind);
   if (!spec) return;
@@ -186,6 +227,8 @@ function auditWorkload(doc, kind, at, label, add) {
       const value = text(get(e, 'value'));
       if (/(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY)$/i.test(key) && value.length >= 6 && !FAKE.test(value) && !value.includes('HELM') && !/^[A-Z][A-Z0-9]*_[A-Z0-9_]+$/.test(value) && !/^[/.]|^https?:/.test(value)) add('k8s-plain-secret', lineOf(e, 'value') || e.line, `\`${key}\` of container \`${name}\` has its value written here.`);
     }
+    const [ready, live] = ['readinessProbe', 'livenessProbe'].map((k) => probe(get(c, k)));
+    if (ready && ready === live && get(c, 'readinessProbe', 'httpGet') && Number(text(get(c, 'livenessProbe', 'failureThreshold')) || 3) <= Number(text(get(c, 'readinessProbe', 'failureThreshold')) || 3)) add('k8s-same-probes', lineOf(c, 'livenessProbe'), `Container \`${name}\` in ${label} uses one check for both probes.`);
     const uid = text(get(sc, 'runAsUser')) || text(get(pod, 'runAsUser'));
     if (!yes(get(sc, 'runAsNonRoot')) && !yes(get(pod, 'runAsNonRoot')) && !(Number(uid) > 0) && uid !== 'HELM' && main) missing.root.push(name);
     if (main && !get(c, 'resources', 'limits', 'memory') && get(c, 'resources')?.k !== 'str') missing.limit.push(name);
@@ -277,10 +320,45 @@ function auditNginx(source, add) {
     if (/^rewrite/.test(m[0]) && !/https?:\/\//.test(m[0])) continue;
     add('nginx-header-injection', lineAt(m.index), `\`${m[0].trim().slice(0, 100)}\``);
   }
+  headersLost(src, lineAt, add);
+  const reflected = src.match(/\badd_header\s+["']?Access-Control-Allow-Origin["']?\s+["']?\$http_origin["']?/i);
+  if (reflected && /Access-Control-Allow-Credentials["']?\s+["']?true/i.test(src) && !/if\s*\(\s*\$http_origin/.test(src)) add('nginx-cors-any', lineAt(reflected.index), '`Access-Control-Allow-Origin $http_origin` together with `Allow-Credentials true`.');
+  for (const m of src.matchAll(/\bproxy_pass\s+(?:https?:\/\/)?\$(?:\{)?(arg_\w+|http_(?!host\b)\w+|cookie_\w+|query_string|args)\b/g)) add('nginx-open-proxy', lineAt(m.index), `\`proxy_pass\` uses \`$${m[1]}\` from the request.`);
+  for (const m of src.matchAll(/\bstub_status\b/g)) {
+    const around = src.slice(src.lastIndexOf('{', m.index), src.indexOf('}', m.index));
+    const listen = src.slice(0, m.index).match(/\blisten\s+[^;]+;/g)?.pop() || '';
+    if (!/\bdeny\s+all\b|auth_basic|\binternal\b/.test(around) && !/127\.0\.0\.1|unix:|localhost/.test(listen)) add('nginx-status-public', lineAt(m.index), '`stub_status` without `deny all`.');
+  }
   for (const m of src.matchAll(/\bautoindex\s+on\s*;/g)) add('nginx-autoindex', lineAt(m.index), '`autoindex on;`');
   for (const m of src.matchAll(/\bproxy_ignore_headers\s+([^;]*(?:Cache-Control|Set-Cookie)[^;]*);/gi)) {
     if (/\bproxy_cache\s+(?!off)\w/.test(src) && !/proxy_no_cache|proxy_cache_bypass/.test(src)) add('nginx-caches-private-pages', lineAt(m.index), `\`proxy_ignore_headers ${m[1].trim()}\` with \`proxy_cache\` on.`);
   }
+}
+
+/** add_header is not inherited by a block that has its own. Finds blocks that lose a security header that way. */
+function headersLost(src, lineAt, add) {
+  const root = { at: 0, own: new Map(), kids: [], name: '' };
+  const stack = [root];
+  for (const m of src.matchAll(/\badd_header\s+["']?([\w-]+)["']?|\badd_header_inherit\s+merge|\binclude\s+[^;]*header[^;]*;|\{|\}/gi)) {
+    const top = stack[stack.length - 1];
+    if (m[0] === '{') {
+      const kid = { at: m.index, own: new Map(), kids: [], name: src.slice(Math.max(0, m.index - 300), m.index).split(/[;{}]/).pop().trim() };
+      top.kids.push(kid);
+      stack.push(kid);
+      if (stack.length > 40) return;
+    } else if (m[0] === '}') { if (stack.length > 1) stack.pop(); } else if (m[1]) { if (!top.own.has(m[1].toLowerCase())) top.own.set(m[1].toLowerCase(), m.index); } else top.merged = true;
+  }
+  const SECURITY = /^(?:strict-transport-security|content-security-policy|x-frame-options|x-content-type-options)$/;
+  const visit = (b, above) => {
+    let now = above;
+    if (b.own.size) {
+      const lost = [...above].filter((h) => SECURITY.test(h) && !b.own.has(h));
+      if (lost.length && !b.merged && /^location\b/.test(b.name)) add('nginx-headers-lost', lineAt([...b.own.values()][0]), `\`${b.name.slice(0, 60)}\` loses ${lost.join(', ')}.`);
+      now = new Set(b.own.keys());
+    }
+    for (const k of b.kids) visit(k, now);
+  };
+  visit(root, new Set());
 }
 
 // ---------- Terraform ----------

@@ -1,6 +1,6 @@
 # Detection rules
 
-299 rules. Generated from `src/scan/rules/` and `src/audit/` by `npm run docs`; do not edit by hand. Run `nemesis rules` for the list in your version.
+323 rules. Generated from `src/scan/rules/` and `src/audit/` by `npm run docs`; do not edit by hand. Run `nemesis rules` for the list in your version.
 
 Every match is a **candidate**. With a model connected, each one is verified (and high or critical ones challenged by an independent session) before it is reported as confirmed.
 
@@ -303,6 +303,14 @@ Kubernetes, Helm, Terraform, Compose and nginx files are read as a structure. Th
 | NMS-IAC-045 | medium | nginx puts the decoded path into a header | CWE-93 | `$uri` is decoded, so `%0d%0a` in the address becomes a line break and an attacker can add response headers. | Use `$request_uri` in redirects and headers. |
 | NMS-IAC-046 | low | nginx lists folder contents | CWE-548 | Visitors can browse every file, including the ones nobody was meant to find. | Remove `autoindex on;`. |
 | NMS-IAC-047 | high | nginx cache can serve one user's page to another | CWE-524 | The proxy is told to ignore the app's Cache-Control or Set-Cookie headers, so a page made for one signed-in person is stored and given to the next. | Remove `Cache-Control` and `Set-Cookie` from `proxy_ignore_headers`, and add `proxy_cache_bypass` and `proxy_no_cache` for requests with a session cookie or Authorization header. |
+| NMS-IAC-048 | medium | Kubernetes role that leads to full control | CWE-269 | Reading secrets, starting pods or opening a shell in them is enough to take over other apps in the cluster, and often the cluster. | Name the one secret with `resourceNames`, and drop `pods/exec` and the right to create pods, roles or bindings. |
+| NMS-IAC-049 | low | Kubernetes restarts pods that are only busy |  | The liveness probe asks the same question as the readiness probe. Under load, or while the database is slow, all pods fail it together and are restarted, which makes it worse. | Let the liveness probe check only that the process answers, on its own path, with a higher `failureThreshold`. |
+| NMS-IAC-050 | low | Disruption budget that allows no disruption |  | Nodes can then never be emptied, so cluster upgrades and security patches of the nodes hang. | Run at least two replicas and set `maxUnavailable: 1`. |
+| NMS-IAC-051 | medium | Kubernetes API version that no longer exists |  | The cluster refuses this file, or will after its next upgrade, in the middle of a deploy. | Change `apiVersion` to the current one, and check the fields that moved. |
+| NMS-IAC-052 | medium | nginx drops the security headers for part of the site | CWE-693 | As soon as a `location` has one `add_header` of its own, it no longer gets any of those set above it. The pages under it are served without them. | Repeat all headers in that location, put them in a file and `include` it in both places, or on nginx 1.29.3 and newer use `add_header_inherit merge;`. |
+| NMS-IAC-053 | high | nginx lets every website read signed-in answers | CWE-942 | The answer repeats whatever origin asked and allows cookies, so any page your user opens can read their data. | Use a `map` with your own addresses, and send the header only for those. |
+| NMS-IAC-054 | high | Visitor chooses where nginx connects to | CWE-918 | The target comes from the request, so anyone can use your server to reach your internal network or the cloud metadata service. | Name the target yourself, or pick it from a `map` with fixed entries. |
+| NMS-IAC-055 | low | nginx status page open to everyone | CWE-497 | It shows how busy the server is, which helps to time an attack. | Add `allow 127.0.0.1; deny all;` to that location. |
 
 | ID | Severity | Rule | CWE | OWASP | Languages |
 |---|---|---|---|---|---|
@@ -315,6 +323,18 @@ Kubernetes, Helm, Terraform, Compose and nginx files are read as a structure. Th
 | NMS-IAC-011 | high | Security group open to the internet on a sensitive port | CWE-284 | A05 | terraform |
 | NMS-IAC-012 | medium | Encryption at rest disabled | CWE-311 | A02 | terraform |
 | NMS-IAC-013 | high | IAM policy allows all actions on all resources | CWE-269 | A01 | terraform, json, yaml |
+
+## Database migrations
+
+Only the five newest files of each folder count: the older ones have run. A table created in the same file is empty, so nothing in it can be locked or lost.
+
+| ID | Severity | Rule | CWE | Why it matters | Fix |
+|---|---|---|---|---|---|
+| NMS-MIG-001 | medium | Migration deletes data for good |  | There is no undo: going back to the previous version of the code does not bring the data back. | Take a backup first and check that it restores. For a column, ship the code that no longer uses it, wait a few days, and drop it in a later migration. Give every DELETE and UPDATE a WHERE. |
+| NMS-MIG-002 | medium | Migration breaks the version that is still running |  | During a deploy the old code runs for a while against the new schema. It still asks for the old name, so visitors get errors, and going back to the old version no longer works. | Do it in steps: add the new column or table, write to both, copy the old rows, switch the reading, and remove the old one in a later release. A view with the old name also works for tables. |
+| NMS-MIG-003 | medium | Migration fails as soon as the table has rows |  | A new required column without a default has no value for the rows that are already there. It passes on an empty database and stops the deploy in production. | Add a DEFAULT, or add the column without NOT NULL, fill it, and then set NOT NULL. |
+| NMS-MIG-004 | low | Migration locks a table while it works | CWE-667 | PostgreSQL blocks writes (or everything) on the table until the whole of it has been read or rewritten. On a big table the app stands still for minutes. | Indexes: `CREATE INDEX CONCURRENTLY`, alone in its file. Foreign keys and checks: add them `NOT VALID`, then `VALIDATE CONSTRAINT` in the next migration. Set `lock_timeout` so a blocked migration gives up instead of blocking everyone. |
+| NMS-MIG-005 | medium | Concurrent index inside a transaction |  | PostgreSQL refuses `CONCURRENTLY` in a transaction, so this migration always fails. | Take it out of BEGIN and COMMIT, and put it alone in its own file, because most tools wrap a file with several statements in one transaction. |
 
 ## Under load, on a retry, at the same time
 
@@ -365,6 +385,17 @@ Faults that pass every test on a laptop: two requests at once, a second delivery
 | NMS-RUN-041 | medium | App changes the database schema by itself |  | A renamed field is a dropped column to this setting: the data in it is gone at the next start, without a question. | Turn it off outside development and use migrations that you review and can undo. |
 | NMS-RUN-042 | medium | Deploy pushes the schema instead of running migrations |  | There is no history, no review and no way back, and a rename can drop a column with everything in it. | Run `prisma migrate deploy` or `drizzle-kit migrate` in the deploy step, and keep `push` for local work. |
 | NMS-RUN-043 | high | Internal monitoring pages open to everyone | CWE-497 | These pages show memory, settings, environment values and routes, sometimes a full memory dump with passwords in it. | Expose only `health`, and serve the rest on an internal port or behind a login. |
+| NMS-RUN-044 | medium | Database write that never happens | CWE-252 | Prisma and Supabase send a query only when something awaits it. This line builds the query and throws it away, without an error. | Put `await` in front of it. |
+| NMS-RUN-045 | low | Supabase write whose error is never looked at | CWE-252 | supabase-js does not throw. When a policy or a constraint refuses the write, this line carries on and the user is told that it worked. | Read the error: `const { error } = await supabase.from(...)...; if (error) throw error;`, or add `.throwOnError()`. |
+| NMS-RUN-046 | low | Failed write or payment is silently ignored | CWE-390 | The catch block does nothing, so an order that was not saved looks like one that was. You find out from the customer. | Report the error (Sentry or your logger) and tell the caller, or throw it again. |
+| NMS-RUN-047 | low | Server keeps going after a crash | CWE-755 | After an uncaught exception the state of the process is unknown: locks held, answers never sent. Carrying on hides the bug and serves broken pages. | Log the error, then `process.exit(1)` and let the host start a fresh one. |
+| NMS-RUN-048 | low | Next.js redirect caught as an error |  | `redirect()` and `notFound()` work by throwing. Inside this try the catch block gets them, so the user stays on the page or sees an error. | Call `redirect()` after the try block, or pass such errors on with `unstable_rethrow(error)` at the top of the catch. |
+| NMS-RUN-049 | low | Background task that Python may throw away |  | The event loop keeps only a weak reference to a task. Without one of your own it can be collected in the middle of its work, without an error. | Keep it in a set until it is done (`tasks.add(t); t.add_done_callback(tasks.discard)`), or use a TaskGroup. |
+| NMS-RUN-050 | low | Cache entry without an expiry | CWE-770 | It stays until someone deletes it: visitors keep seeing old data, and Redis fills up until it refuses writes or throws away other keys. | Give every cache key a lifetime: `redis.set(key, value, 'EX', 300)` or `{ ex: 300 }`. |
+| NMS-RUN-051 | medium | Page obeys messages from any other site | CWE-346 | Any page that embeds or opens yours can send it a message. Without a look at the sender it does what the message says. | Start the handler with `if (event.origin !== 'https://your-site.example') return;`. |
+| NMS-RUN-052 | medium | Opening a link changes data | CWE-650 | Browsers, link previews, mail scanners and search engines open GET addresses on their own, and a picture on another site can do it as your signed-in user. Each time, this runs. | Do the change in a POST (or a Server Action), and let GET only read. |
+| NMS-RUN-053 | medium | Development server used in production | CWE-489 | It is slow, serves one visitor at a time or rebuilds on each request, and shows source code and stack traces. | Build first and start the real server: `next build` and `next start`, `vite build` behind a web server, `gunicorn` or `uvicorn` without `--reload`. |
+| NMS-RUN-054 | high | Browser decides the balance or the plan | CWE-602 | This runs on the visitor's own machine. Whoever opens the developer tools can send any number of credits or a paid plan, and a policy that lets people edit their own row allows it. | Change it on the server only: in a webhook, an Edge Function or a database function that checks the payment. Then stop users from changing it: `REVOKE UPDATE ON profiles FROM authenticated; GRANT UPDATE (full_name, avatar_url) ON profiles TO authenticated;`. Taking away only the one column does nothing while the whole table is granted. |
 
 ## Dependency checks
 
@@ -398,4 +429,4 @@ Faults that pass every test on a laptop: two requests at once, a second delivery
 
 ## Where the ideas come from
 
-The checks are written for NEMESIS. These projects and write-ups shaped which weaknesses it looks for: [zizmor](https://github.com/zizmorcore/zizmor) (MIT) and [poutine](https://github.com/boostsecurityio/poutine) (Apache-2.0) for workflows, [Trail of Bits skills](https://github.com/trailofbits/skills) for agents in CI and for fail-open defaults, [gitleaks](https://github.com/gitleaks/gitleaks) (MIT) for credential formats, [GuardDog](https://github.com/DataDog/guarddog) (Apache-2.0) for install scripts, [Agent Scan](https://github.com/snyk/agent-scan) (Apache-2.0) for risky MCP combinations, and the [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) and [EPSS](https://www.first.org/epss/) data feeds.
+The checks are written for NEMESIS. These projects and write-ups shaped which weaknesses it looks for: [zizmor](https://github.com/zizmorcore/zizmor) (MIT) and [poutine](https://github.com/boostsecurityio/poutine) (Apache-2.0) for workflows, [Trail of Bits skills](https://github.com/trailofbits/skills) for agents in CI and for fail-open defaults, [gitleaks](https://github.com/gitleaks/gitleaks) (MIT) for credential formats, [GuardDog](https://github.com/DataDog/guarddog) (Apache-2.0) for install scripts, [Agent Scan](https://github.com/snyk/agent-scan) (Apache-2.0) for risky MCP combinations, [Squawk](https://github.com/sbdchd/squawk) (Apache-2.0) and [strong_migrations](https://github.com/ankane/strong_migrations) (MIT) for database migrations, [KubeLinter](https://github.com/stackrox/kube-linter) (Apache-2.0) and [kube-score](https://github.com/zegl/kube-score) (MIT) for Kubernetes, [Gixy](https://github.com/dvershinin/gixy) (MPL-2.0) for nginx, [flake8-async](https://github.com/python-trio/flake8-async) (MIT) and [Unfault](https://unfault.dev) for code under load, and the [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) and [EPSS](https://www.first.org/epss/) data feeds.

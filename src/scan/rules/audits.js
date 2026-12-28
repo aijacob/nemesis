@@ -3,6 +3,7 @@ import { WORKFLOW_CHECKS, DEPENDABOT_CHECKS } from '../../audit/workflow.js';
 import { WORKSPACE_CHECKS } from '../../audit/workspace.js';
 import { DEPLOY_CHECKS } from '../../audit/deploy.js';
 import { RUNTIME_CHECKS } from '../../audit/runtime.js';
+import { MIGRATION_CHECKS } from '../../audit/migrations.js';
 
 // Ids are part of people's suppressions, so they are written out and never renumbered.
 const CI = {
@@ -31,6 +32,8 @@ const IAC = {
   'tf-no-backups': '038', 'tf-easy-to-delete': '039', 'tf-loose-module': '040', 'tf-queue-no-dead-letter': '041', 'compose-privileged': '005',
   'compose-database-no-volume': '042', 'nginx-alias-traversal': '043', 'nginx-old-tls': '044', 'nginx-header-injection': '045',
   'nginx-autoindex': '046', 'nginx-caches-private-pages': '047',
+  'k8s-risky-rights': '048', 'k8s-same-probes': '049', 'k8s-blocks-maintenance': '050', 'k8s-removed-api': '051', 'nginx-headers-lost': '052',
+  'nginx-cors-any': '053', 'nginx-open-proxy': '054', 'nginx-status-public': '055',
 };
 const RUN = {
   'lost-update': '001', 'shared-request-state': '002', 'writes-not-atomic': '003', 'lock-no-expiry': '004', 'lock-released-by-anyone': '005',
@@ -42,6 +45,14 @@ const RUN = {
   'websocket-no-origin-check': '030', 'websocket-no-size-limit': '031', 'cron-endpoint-open': '032', 'sms-no-rate-limit': '033',
   'auth-bypass-switch': '034', 'oauth-no-state': '035', 'oauth-no-pkce': '036', 'jwt-algorithm-not-pinned': '037', 'clock-tolerance-wide': '038',
   'proxy-trusted-blindly': '039', 'grpc-no-tls': '040', 'schema-auto-sync': '041', 'schema-push-on-deploy': '042', 'internals-exposed': '043',
+  'write-never-runs': '044', 'write-error-ignored': '045', 'error-swallowed': '046', 'crash-ignored': '047', 'redirect-in-try': '048',
+  'task-may-vanish': '049', 'cache-never-expires': '050', 'message-from-anywhere': '051', 'get-changes-data': '052', 'dev-server-in-production': '053',
+  'browser-sets-balance': '054',
+};
+
+const MIG = {
+  'migration-loses-data': '001', 'migration-breaks-running-app': '002', 'migration-fails-on-existing-rows': '003', 'migration-locks-table': '004',
+  'migration-concurrent-in-transaction': '005',
 };
 
 /** check name -> { ruleId, title, cwe, owasp, why, fix } */
@@ -57,6 +68,7 @@ add(WORKSPACE_CHECKS, AGT, 'NMS-AGT', ['json', 'toml', 'markdown']);
 
 add(DEPLOY_CHECKS, IAC, 'NMS-IAC', ['yaml', 'terraform', 'ini'], { owasp: 'A05' });
 add(RUNTIME_CHECKS, RUN, 'NMS-RUN', ['js', 'ts', 'py', 'go', 'php', 'json', 'docker'], { owasp: 'A04', confidence: 0.7 });
+add(MIGRATION_CHECKS, MIG, 'NMS-MIG', ['sql'], { owasp: 'A04' });
 
 // These exist as line patterns too (the fallback for files that cannot be read as a structure).
 export default Object.values(AUDITS).filter((r) => !/^NMS-(?:CI-00[1-4]|IAC-0(?:05|1[0-3]))$/.test(r.id));

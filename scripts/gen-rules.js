@@ -2,11 +2,12 @@
 import fs from 'node:fs';
 import { RULES } from '../src/scan/rules/index.js';
 
-const NAME = { secrets: 'Secrets', injection: 'Injection', web: 'Web', crypto: 'Cryptography', ai: 'AI applications', ci: 'GitHub Actions and Dependabot', agent: 'Agent and editor files', infrastructure: 'Infrastructure', reliability: 'Under load, on a retry, at the same time', 'data-flow': 'Data flow' };
+const NAME = { secrets: 'Secrets', injection: 'Injection', web: 'Web', crypto: 'Cryptography', ai: 'AI applications', ci: 'GitHub Actions and Dependabot', agent: 'Agent and editor files', infrastructure: 'Infrastructure', migrations: 'Database migrations', reliability: 'Under load, on a retry, at the same time', 'data-flow': 'Data flow' };
 const NOTE = {
   'data-flow': 'Request input followed through variables, helper functions and imports to a dangerous call. JavaScript, TypeScript, Python, PHP and Go. When a line pattern already covers the line, the path is attached to that finding instead.',
   ci: 'The workflow is read as a structure, so a check can combine the trigger, the permissions, what is checked out and what runs. The first four also exist as line patterns for files that are not valid YAML.',
   infrastructure: 'Kubernetes, Helm, Terraform, Compose and nginx files are read as a structure. The others are line patterns.',
+  migrations: 'Only the five newest files of each folder count: the older ones have run. A table created in the same file is empty, so nothing in it can be locked or lost.',
   reliability: 'Faults that pass every test on a laptop: two requests at once, a second delivery, a service that stops answering, one user\'s page in another user\'s cache. The function around a line decides.',
   agent: 'Files that act when someone opens the project, and instruction files that AI agents read.',
 };
@@ -15,7 +16,7 @@ const MCP = ['Server launched unpinned through npx, uvx, bunx or pipx', 'Contain
 
 const cell = (s) => String(s ?? '').replace(/\|/g, '\\|');
 const out = ['# Detection rules', '', `${RULES.length} rules. Generated from \`src/scan/rules/\` and \`src/audit/\` by \`npm run docs\`; do not edit by hand. Run \`nemesis rules\` for the list in your version.`, '', 'Every match is a **candidate**. With a model connected, each one is verified (and high or critical ones challenged by an independent session) before it is reported as confirmed.', ''];
-for (const cat of ['secrets', 'injection', 'data-flow', 'web', 'crypto', 'ai', 'agent', 'ci', 'infrastructure', 'reliability']) {
+for (const cat of ['secrets', 'injection', 'data-flow', 'web', 'crypto', 'ai', 'agent', 'ci', 'infrastructure', 'migrations', 'reliability']) {
   const list = RULES.filter((r) => r.category === cat).sort((a, b) => a.id.localeCompare(b.id));
   out.push(`## ${NAME[cat]}`, '');
   if (NOTE[cat]) out.push(NOTE[cat], '');
@@ -29,7 +30,7 @@ for (const cat of ['secrets', 'injection', 'data-flow', 'web', 'crypto', 'ai', '
   }
 }
 for (const [title, prefix, list] of [['Dependency checks', 'NMS-DEP', DEPS], ['MCP config checks', 'NMS-MCP', MCP]]) out.push(`## ${title}`, '', '| ID | Check |', '|---|---|', ...list.map((x, i) => `| ${prefix}-${String(i + 1).padStart(3, '0')} | ${x} |`), '');
-out.push('## Where the ideas come from', '', 'The checks are written for NEMESIS. These projects and write-ups shaped which weaknesses it looks for: [zizmor](https://github.com/zizmorcore/zizmor) (MIT) and [poutine](https://github.com/boostsecurityio/poutine) (Apache-2.0) for workflows, [Trail of Bits skills](https://github.com/trailofbits/skills) for agents in CI and for fail-open defaults, [gitleaks](https://github.com/gitleaks/gitleaks) (MIT) for credential formats, [GuardDog](https://github.com/DataDog/guarddog) (Apache-2.0) for install scripts, [Agent Scan](https://github.com/snyk/agent-scan) (Apache-2.0) for risky MCP combinations, and the [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) and [EPSS](https://www.first.org/epss/) data feeds.', '');
+out.push('## Where the ideas come from', '', 'The checks are written for NEMESIS. These projects and write-ups shaped which weaknesses it looks for: [zizmor](https://github.com/zizmorcore/zizmor) (MIT) and [poutine](https://github.com/boostsecurityio/poutine) (Apache-2.0) for workflows, [Trail of Bits skills](https://github.com/trailofbits/skills) for agents in CI and for fail-open defaults, [gitleaks](https://github.com/gitleaks/gitleaks) (MIT) for credential formats, [GuardDog](https://github.com/DataDog/guarddog) (Apache-2.0) for install scripts, [Agent Scan](https://github.com/snyk/agent-scan) (Apache-2.0) for risky MCP combinations, [Squawk](https://github.com/sbdchd/squawk) (Apache-2.0) and [strong_migrations](https://github.com/ankane/strong_migrations) (MIT) for database migrations, [KubeLinter](https://github.com/stackrox/kube-linter) (Apache-2.0) and [kube-score](https://github.com/zegl/kube-score) (MIT) for Kubernetes, [Gixy](https://github.com/dvershinin/gixy) (MPL-2.0) for nginx, [flake8-async](https://github.com/python-trio/flake8-async) (MIT) and [Unfault](https://unfault.dev) for code under load, and the [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) and [EPSS](https://www.first.org/epss/) data feeds.', '');
 
 const file = new URL('../docs/rules.md', import.meta.url);
 const text = out.join('\n');

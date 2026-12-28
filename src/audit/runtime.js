@@ -9,6 +9,7 @@
 export const RUNTIME_CHECKS = {
   // ---------- two requests at once ----------
   'lost-update': { severity: 'medium', cwe: 'CWE-362', title: 'Two requests at once can spend the same balance', why: 'The value is read, changed in code and written back. Two requests that read it at the same moment both succeed, and one change disappears. Attackers send twenty at once on purpose.', fix: 'Let the database do the arithmetic and the check in one statement: `UPDATE ... SET balance = balance - $1 WHERE id = $2 AND balance >= $1`, then look at the number of changed rows. In Prisma: `updateMany({ where: { id, balance: { gte: amount } }, data: { balance: { decrement: amount } } })`. Or lock the row with `SELECT ... FOR UPDATE` in a transaction.' },
+  'browser-sets-balance': { severity: 'high', cwe: 'CWE-602', title: 'Browser decides the balance or the plan', why: 'This runs on the visitor\'s own machine. Whoever opens the developer tools can send any number of credits or a paid plan, and a policy that lets people edit their own row allows it.', fix: 'Change it on the server only: in a webhook, an Edge Function or a database function that checks the payment. Then stop users from changing it: `REVOKE UPDATE ON profiles FROM authenticated; GRANT UPDATE (full_name, avatar_url) ON profiles TO authenticated;`. Taking away only the one column does nothing while the whole table is granted.' },
   'shared-request-state': { severity: 'high', cwe: 'CWE-488', title: 'One user\'s data kept in a variable all users share', why: 'A variable outside the handler lives as long as the server. While one request waits, another overwrites it, so a user can be treated as someone else.', fix: 'Keep it in the handler and pass it on, put it on the request object, or use AsyncLocalStorage (Python: contextvars).' },
   'writes-not-atomic': { severity: 'low', cwe: 'CWE-662', title: 'Related writes without a transaction', why: 'If the second write fails, the first one stays: an order without its payment, credits taken for nothing.', fix: 'Put the writes in one transaction (`prisma.$transaction`, `BEGIN ... COMMIT`, or one database function on Supabase).' },
   'lock-no-expiry': { severity: 'medium', cwe: 'CWE-667', title: 'Lock that is never released after a crash', why: 'If the process dies while it holds the lock, nobody can take it again and the job stops until someone deletes the key by hand.', fix: 'Set the expiry in the same command: `SET key token NX PX 30000`.' },
@@ -20,6 +21,13 @@ export const RUNTIME_CHECKS = {
   'payment-no-idempotency-key': { severity: 'low', cwe: 'CWE-837', title: 'Payment created without an idempotency key', why: 'A double click, a client retry or a lost answer can create the payment twice.', fix: 'Pass a key made from your own order id: `stripe.paymentIntents.create(params, { idempotencyKey: order.id })`.' },
   'queue-poison-loop': { severity: 'medium', cwe: 'CWE-835', title: 'Failed message goes back in the queue for ever', why: 'A message that can never succeed is delivered again at once, thousands of times a minute, and blocks the ones behind it.', fix: 'Count the tries and send the message to a dead letter queue after about five (`nack(msg, false, false)` with a `deadLetterExchange`), and alert on that queue.' },
   'queue-failures-unseen': { severity: 'low', cwe: 'CWE-778', title: 'Failed background jobs go unnoticed', why: 'Nothing listens for jobs that failed, so a broken job is found by a customer.', fix: 'Add `worker.on(\'failed\', ...)` that reports the error, and set `attempts` with an exponential `backoff`.' },
+  // ---------- failures nobody sees ----------
+  'write-never-runs': { severity: 'medium', cwe: 'CWE-252', title: 'Database write that never happens', why: 'Prisma and Supabase send a query only when something awaits it. This line builds the query and throws it away, without an error.', fix: 'Put `await` in front of it.' },
+  'write-error-ignored': { severity: 'low', cwe: 'CWE-252', title: 'Supabase write whose error is never looked at', why: 'supabase-js does not throw. When a policy or a constraint refuses the write, this line carries on and the user is told that it worked.', fix: 'Read the error: `const { error } = await supabase.from(...)...; if (error) throw error;`, or add `.throwOnError()`.' },
+  'error-swallowed': { severity: 'low', cwe: 'CWE-390', title: 'Failed write or payment is silently ignored', why: 'The catch block does nothing, so an order that was not saved looks like one that was. You find out from the customer.', fix: 'Report the error (Sentry or your logger) and tell the caller, or throw it again.' },
+  'crash-ignored': { severity: 'low', cwe: 'CWE-755', title: 'Server keeps going after a crash', why: 'After an uncaught exception the state of the process is unknown: locks held, answers never sent. Carrying on hides the bug and serves broken pages.', fix: 'Log the error, then `process.exit(1)` and let the host start a fresh one.' },
+  'redirect-in-try': { severity: 'low', cwe: null, title: 'Next.js redirect caught as an error', why: '`redirect()` and `notFound()` work by throwing. Inside this try the catch block gets them, so the user stays on the page or sees an error.', fix: 'Call `redirect()` after the try block, or pass such errors on with `unstable_rethrow(error)` at the top of the catch.' },
+  'task-may-vanish': { severity: 'low', cwe: null, title: 'Background task that Python may throw away', why: 'The event loop keeps only a weak reference to a task. Without one of your own it can be collected in the middle of its work, without an error.', fix: 'Keep it in a set until it is done (`tasks.add(t); t.add_done_callback(tasks.discard)`), or use a TaskGroup.' },
   // ---------- waiting ----------
   'call-no-timeout': { severity: 'low', cwe: 'CWE-400', title: 'Call to another service without a timeout', why: 'When that service hangs, every request here that needs it hangs too, until the server has no free connections and is down as well.', fix: 'Set a limit on every outgoing call: `fetch(url, { signal: AbortSignal.timeout(10_000) })`, `axios.create({ timeout: 10_000 })`, `requests.get(url, timeout=10)`.' },
   'server-no-timeout': { severity: 'low', cwe: 'CWE-400', title: 'Web server without timeouts', why: 'Clients that send one byte a minute keep connections open for ever. A few hundred of them take the server down.', fix: 'Go: use `http.Server` with `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout` and `IdleTimeout`. Node: keep the default `requestTimeout` and `headersTimeout`.' },
@@ -39,12 +47,16 @@ export const RUNTIME_CHECKS = {
   'unbounded-fan-out': { severity: 'low', cwe: 'CWE-770', title: 'As many outside calls at once as there are items', why: '`Promise.all` over a list starts every call together. A long list hits the rate limit of the other service, or your own memory and bill.', fix: 'Limit how many run at once (`p-limit`, batches of 10), or put the items in a queue.' },
   'fast-polling': { severity: 'low', cwe: 'CWE-400', title: 'Page asks the server for news every moment', why: 'Every open tab sends a request every second or two, also in the background. A thousand visitors are half a million requests an hour, and you pay for each.', fix: 'Poll every 15 to 30 seconds and stop while the tab is hidden, or use Server-Sent Events or a WebSocket.' },
   // ---------- caching ----------
+  'cache-never-expires': { severity: 'low', cwe: 'CWE-770', title: 'Cache entry without an expiry', why: 'It stays until someone deletes it: visitors keep seeing old data, and Redis fills up until it refuses writes or throws away other keys.', fix: 'Give every cache key a lifetime: `redis.set(key, value, \'EX\', 300)` or `{ ex: 300 }`.' },
   'private-page-cached': { severity: 'high', cwe: 'CWE-524', title: 'Personal answer marked as cacheable for everyone', why: 'The answer depends on who is signed in, but the header (or the cache) lets a CDN keep it and hand it to the next visitor.', fix: 'Send `Cache-Control: private, no-store` on anything that depends on the user. Put the user id in the key of a server-side cache.' },
   // ---------- live connections ----------
   'websocket-no-auth': { severity: 'medium', cwe: 'CWE-306', title: 'WebSocket server that lets anyone connect', why: 'The login check of your pages does not cover sockets. Anyone who knows the address can connect, listen and send.', fix: 'Check the session or a short-lived token during the upgrade (`handleUpgrade`, `io.use`), close with 4401 when it is missing, and check rights again on every message.' },
   'websocket-no-origin-check': { severity: 'medium', cwe: 'CWE-1385', title: 'WebSocket trusts the cookie but not the origin', why: 'Browsers send cookies with a socket opened by any website, so another site can open one as your user.', fix: 'Compare the `Origin` header with your own address during the upgrade, or use a token that the page has to send.' },
   'websocket-no-size-limit': { severity: 'low', cwe: 'CWE-770', title: 'WebSocket messages up to 100 MB accepted', why: 'That is the default of `ws`. A few clients sending the largest message fill the memory.', fix: 'Set `maxPayload` (64 KB is enough for most apps) and limit messages per second.' },
+  'message-from-anywhere': { severity: 'medium', cwe: 'CWE-346', title: 'Page obeys messages from any other site', why: 'Any page that embeds or opens yours can send it a message. Without a look at the sender it does what the message says.', fix: 'Start the handler with `if (event.origin !== \'https://your-site.example\') return;`.' },
   // ---------- endpoints and settings ----------
+  'get-changes-data': { severity: 'medium', cwe: 'CWE-650', title: 'Opening a link changes data', why: 'Browsers, link previews, mail scanners and search engines open GET addresses on their own, and a picture on another site can do it as your signed-in user. Each time, this runs.', fix: 'Do the change in a POST (or a Server Action), and let GET only read.' },
+  'dev-server-in-production': { severity: 'medium', cwe: 'CWE-489', title: 'Development server used in production', why: 'It is slow, serves one visitor at a time or rebuilds on each request, and shows source code and stack traces.', fix: 'Build first and start the real server: `next build` and `next start`, `vite build` behind a web server, `gunicorn` or `uvicorn` without `--reload`.' },
   'cron-endpoint-open': { severity: 'medium', cwe: 'CWE-306', title: 'Scheduled job anyone can start', why: 'The address of a cron route is easy to guess. Anyone can run the job as often as they like: mails, charges, AI calls.', fix: 'Compare the `Authorization` header with `Bearer ${process.env.CRON_SECRET}` and answer 401 otherwise. Make the job skip when another run is still going.' },
   'sms-no-rate-limit': { severity: 'medium', cwe: 'CWE-799', title: 'Text messages without a limit', why: 'Fraudsters use such endpoints to send thousands of messages to expensive numbers they earn from. You pay the bill.', fix: 'Limit by phone number, by address and per day in total, allow only the countries you serve, and turn on your provider\'s fraud guard.' },
   'auth-bypass-switch': { severity: 'medium', cwe: 'CWE-489', title: 'Setting that turns a security check off', why: 'One wrong variable in production opens the app, and nothing on screen shows it.', fix: 'Remove the switch, or make it impossible in production: `if (process.env.NODE_ENV !== \'production\' && ...)`, and stop at start-up when it is set there.' },
@@ -181,6 +193,7 @@ function shape(code) {
   functions.sort((a, b) => a.open - b.open);
   return {
     pair,
+    back,
     functions,
     around: (i) => functions.filter((f) => f.open < i && i < f.close && f.close - f.open < MAX_BLOCK),
     /** Text of the innermost function around a position that is not a tiny callback, else the file. */
@@ -219,7 +232,37 @@ function auditJs(path, code, client, add) {
   const seen = new Set();
   const text = (f) => code.slice(f.open, f.close);
 
+  function lostWrites() {
+    for (const m of each(/^[ \t]*(?:(?:prisma|this\.prisma|ctx\.prisma)\.\w+\.(?:create|update|delete|upsert)(?:Many)?|(?:await\s+)?\w*supabase\w*\s*\.from\(\s*['"][\w.]+['"]\s*\)\s*\.(?:insert|update|delete|upsert))\s*\(/gim)) {
+      const f = s.scope(m.index);
+      if (f.file) continue;
+      const open = m.index + m[0].length - 1;
+      // Follow the chain to its end: `.eq(...).select().single()`.
+      let end = s.pair.get(open);
+      for (let guard = 0; end !== undefined && guard < 20; guard++) {
+        const more = code.slice(end + 1, end + 200).match(/^\s*\??\.\s*(\w+)\s*\(/);
+        if (!more) break;
+        end = s.pair.get(end + more[0].length);
+      }
+      if (end === undefined) continue;
+      const chain = code.slice(m.index, end + 1);
+      const before = code.slice(Math.max(0, m.index - 80), m.index).trimEnd();
+      // Part of a larger expression: an argument, an array, a returned or assigned value, an arrow without braces.
+      if (!/(?:^|[;{}])$/.test(before) && !/\)$/.test(before) || /=>\s*$|\b(?:return|await|yield)$/.test(before)) continue;
+      if (!/^\s*(?:;|\n|\}|$)/.test(code.slice(end + 1, end + 40)) || /\.(?:then|catch|finally)\s*\(/.test(chain)) continue;
+      const table = chain.match(/from\(\s*['"]([\w.]+)/)?.[1] || chain.match(/prisma\.(\w+)/)?.[1];
+      if (!/^\s*await\b/.test(chain)) add('write-never-runs', m.index + m[0].search(/\S/), `The write to \`${table}\` has no \`await\`.`);
+      else if (!/throwOnError/.test(chain + code.slice(0, 3000))) once('write-error-ignored', m.index + m[0].search(/\S/), `The result of the write to \`${table}\` is thrown away.`, /order|payment|invoice|balance|credit|wallet|subscription|profile|user|member/i.test(table) ? 'medium' : 'low');
+    }
+  }
+
   if (client) {
+    if (!/(?:^|[/_-])admin/i.test(path)) for (const m of each(/(?:\.from(?:\s+as\s+\w+\s*\))?\(\s*['"](\w+)['"]\s*\)\s*\.(?:update|upsert)|\b(?:updateDoc|setDoc))\s*\(/g)) {
+      const args = s.args(m.index + m[0].length - 1);
+      const field = args.match(/(?:^|[{,\s])['"]?(\w*credits|\w*balance|subscription_?(?:status|plan|tier|type|end_date)|is_?(?:premium|pro|paid|subscribed))['"]?\s*:\s*(?!false\b|null\b)/i);
+      if (field) once('browser-sets-balance', m.index, `\`${field[1]}\`${m[1] ? ` in \`${m[1]}\`` : ''} is written from a page.`);
+    }
+    lostWrites();
     for (const m of each(/\buse(?:Layout)?Effect\s*\(/g)) {
       const args = s.args(m.index + m[0].length - 1);
       const hold = args.match(/\bsetInterval\s*\(|new\s+(?:WebSocket|EventSource)\s*\(/);
@@ -235,7 +278,20 @@ function auditJs(path, code, client, add) {
       if (every > 0 && every < 3000) add('fast-polling', m.index, `\`${m[0]}\``);
     }
     oauth(path, code, true, add);
+    messages();
     return;
+  }
+  messages();
+
+  function messages() {
+    for (const m of each(/\b(?:window|globalThis|self)?\.?addEventListener\s*\(\s*['"]message['"]\s*,\s*/g)) {
+      if (/(?:worker|port|channel|socket|ws|parentPort|\bsw|serviceWorker|es|source|eventSource)\w*\.addEventListener/i.test(code.slice(Math.max(0, m.index - 20), m.index + 30)) || /importScripts|DedicatedWorker|ServiceWorker/.test(code)) continue;
+      const handler = s.args(code.indexOf('(', m.index));
+      const named = handler.match(/^\s*['"]message['"]\s*,\s*([\w$]+)\s*(?:,|$)/);
+      const body = named ? (s.functions.filter((f) => f.name === named[1]).map(text)[0] || '') : handler;
+      if (!body || /\borigin\b|\.source\b|isTrusted/.test(body) || !/\.data\b|\bdata\b/.test(body)) continue;
+      add('message-from-anywhere', m.index, 'The `message` handler never looks at `event.origin`.');
+    }
   }
 
   // ---------- races ----------
@@ -279,6 +335,51 @@ function auditJs(path, code, client, add) {
   }
   for (const m of each(/\b(?:app|server)\.locals\.(user\w*|currentUser|session|tenant\w*|auth\w*)\s*=(?!=)/g)) if (s.around(m.index).some(isHandler)) add('shared-request-state', m.index, `\`${m[0].replace(/\s*=$/, '')}\` belongs to the whole app, not to this request. \`res.locals\` is the one per request.`);
 
+  // ---------- failures nobody sees ----------
+  lostWrites();
+  const WRITE = /\b(?:prisma|db|tx)\.\w+\.(?:create|update|upsert)(?:Many)?\s*\(|\bstripe\.\w+(?:\.\w+)?\.(?:create|update|cancel|capture)\s*\(|\.save\s*\(\s*\)|\.(?:insertOne|updateOne)\s*\(|\bINSERT\s+INTO\b|\bUPDATE\s+\w+\s+SET\b/;
+  for (const m of each(/\}\s*catch\s*(?:\(\s*[\w$]*(?:\s*:\s*\w+)?\s*\)\s*)?\{\s*\}/g)) {
+    const open = s.back.get(m.index);
+    const body = open === undefined ? '' : code.slice(open, m.index);
+    const w = body.match(WRITE);
+    if (w && /\btry\s*$/.test(code.slice(Math.max(0, open - 20), open))) add('error-swallowed', m.index, `An empty catch hides a failed \`${w[0].replace(/\s*\($/, '').slice(0, 50)}\`.`);
+  }
+  for (const m of each(/process\.on\s*\(\s*['"]uncaughtException['"]\s*,/g)) {
+    const args = s.args(code.indexOf('(', m.index));
+    if (/=>|function/.test(args) && !/process\.exit|exit\s*\(|shutdown|close\s*\(|terminate|abort|throw|captureException|fatal/i.test(args)) add('crash-ignored', m.index, 'The `uncaughtException` handler logs and carries on.');
+  }
+  const braces = [...s.pair].filter(([a]) => code[a] === '{');
+  if (/from\s+['"]next\/navigation['"]/.test(code) && braces.length < 5000) for (const m of each(/(?<![\w.])(redirect|permanentRedirect|notFound)\s*\(/g)) {
+    // The innermost try around the call whose catch does not pass the error on.
+    const around = braces.filter(([a, b]) => a < m.index && m.index < b).sort((x, y) => y[0] - x[0]);
+    for (const [a, b] of around) {
+      const lead = code.slice(Math.max(0, a - 12), a);
+      if (/=>\s*$|\bfunction\b[^{};]*$/.test(code.slice(Math.max(0, a - 60), a))) break;
+      if (!/\btry\s*$/.test(lead)) continue;
+      const c = code.slice(b, b + 80).match(/^\}\s*catch\s*(?:\([^)]*\)\s*)?\{/);
+      const inside = c ? code.slice(b, s.pair.get(b + c[0].length - 1) ?? b) : '';
+      if (c && !/\bthrow\b|rethrow|isRedirectError|NEXT_REDIRECT/.test(inside)) once('redirect-in-try', m.index, `\`${m[1]}()\` inside a try whose catch keeps the error.`);
+      break;
+    }
+  }
+
+  // ---------- reads that write ----------
+  if (/(?:^|\/)app\/.*route\.[cm]?[jt]s$/.test(path) || /\b(?:app|router)\.get\s*\(/.test(code)) {
+    const PLANNED = /cron|webhook|callback|auth|oauth|verify|confirm|unsubscribe|track|click|redirect|visit|view|health|sync|invite|magic|logout|signout|token|open|pixel|badge|install|connect/i;
+    const CHANGES = /\bawait\s+(?:(?:prisma|db)\.(\w+)\.(?:create|update|delete)(?:Many)?|\w*supabase\w*\s*\.from\(\s*['"](\w+)['"]\s*\)\s*\.(?:insert|update|delete)|stripe\.\w+\.(?:create|cancel))\s*\(/;
+    const handlers = s.functions.filter((f) => f.name === 'GET' && /export\s/.test(f.lead)).map((f) => ({ ...f, where: path }));
+    for (const m of each(/\b(?:app|router)\.get\s*\(\s*(['"`])([^'"`\n]{1,120})\1/g)) {
+      const close = s.pair.get(code.indexOf('(', m.index));
+      if (close !== undefined) handlers.push({ open: m.index, close, where: m[2] });
+    }
+    for (const h of handlers) {
+      if (PLANNED.test(h.where) || h.close - h.open > MAX_BLOCK) continue;
+      const w = code.slice(h.open, h.close).match(CHANGES);
+      const target = w && (w[1] || w[2] || 'stripe');
+      if (w && !PLANNED.test(target) && !/log|event|visit|view|session|analytic|stat|usage|cache|audit|last_?seen|metric|hit/i.test(target)) add('get-changes-data', h.open + w.index, `The GET handler runs \`${w[0].replace(/^await\s+/, '').replace(/\s*\($/, '').replace(/\s+/g, '').slice(0, 60)}\`.`);
+    }
+  }
+
   // ---------- several writes ----------
   const reported = new Set();
   for (const m of each(/\b(?:prisma|db|this\.prisma|ctx\.(?:prisma|db)|supabase\w*)\s*\.(?:(\w+)\.(?:create|update|delete|upsert)(?:Many)?|from\(\s*['"](\w+)['"]\s*\)\s*\.(?:insert|update|delete|upsert))\s*\(/g)) {
@@ -306,6 +407,12 @@ function auditJs(path, code, client, add) {
   }
   for (const m of each(/\.set(?:nx|NX)\s*\(/g)) if (!/\.p?expire\w*\s*\(/i.test(text(s.scope(m.index)))) add('lock-no-expiry', m.index, '`SETNX` cannot set an expiry, and none follows.');
   if (/['"]NX['"]|\bnx\s*:\s*true/i.test(code) && !/\.eval(?:sha)?\s*\(|defineCommand|redlock/i.test(code)) for (const m of each(/\.(?:del|delete|unlink)\s*\(\s*(?:['"`][^'"`\n]*lock[^'"`\n]*['"`]|[\w$.]*lock[\w$]*)\s*\)/gi)) once('lock-released-by-anyone', m.index, `\`${m[0].slice(1, 60)}\``);
+
+  for (const m of each(/\b(?:redis|kv|cache|redisClient|client)\.set\s*\(\s*/g)) {
+    const args = s.args(code.indexOf('(', m.index));
+    if (!/redis|upstash|@vercel\/kv|ioredis/i.test(code) || !/^\s*(?:['"`][^'"`]*cache|\w*cache\w*)/i.test(args) || args.length > 1500) continue;
+    if (!/['"](?:EX|PX|EXAT|PXAT|KEEPTTL)['"]|\b(?:ex|px|exat|EX|PX|ttl|expiration|keepTtl)\b\s*[:,}]/.test(args) && !/\.p?expire\w*\s*\(/i.test(text(s.scope(m.index)))) once('cache-never-expires', m.index, `\`${m[0].trim()}${args.slice(0, 40).replace(/\s+/g, ' ')}...)\` has no lifetime.`);
+  }
 
   // ---------- retries ----------
   for (const m of each(/\b(for|while)\s*\(/g)) {
@@ -540,6 +647,13 @@ function auditPython(path, code, add) {
       const c = body.match(/\brequests\.(?:get|post|put|patch|delete)\s*\(|\bhttpx\.\w+\s*\(|\bstripe\.[A-Z]\w+\.\w+\s*\(|\bsend_mail\s*\(/);
       if (c) add('call-in-transaction', at[i], `\`${c[0].replace(/\s*\($/, '')}\` is called inside it.`);
     }
+    if (/^\s*asyncio\.(?:create_task|ensure_future)\s*\(/.test(l) && !/add_done_callback/.test(lines.slice(i, i + 6).join('\n'))) first('task-may-vanish', i, 'The task is started and not kept anywhere.');
+    if ((m = l.match(/^(\s*)except\b[^:]*:\s*(pass)?\s*$/)) && (m[2] || /^\s*pass\s*$/.test(lines[i + 1] || ''))) {
+      let top = i - 1;
+      while (top > 0 && i - top < 60 && !(lines[top].startsWith(`${m[1]}try:`) && indent(lines[top]) === m[1].length)) top--;
+      const w = lines.slice(top, i).join('\n').match(/\.save\s*\(|\.commit\s*\(|\bstripe\.[A-Z]\w+\.\w+\s*\(|\.objects\.create\s*\(|\bINSERT\s+INTO\b/);
+      if (w) add('error-swallowed', at[i], `\`except ... pass\` hides a failed \`${w[0].replace(/\s*\($/, '')}\`.`);
+    }
     if (/^\s*while\s+(?:True|1)\s*:/.test(l)) {
       const body = lines.slice(i + 1, blockEnd(i)).join('\n');
       const c = body.match(/\bexcept\b[^\n]*:[ \t]*([^\n]*)\n?((?:[ \t]+[^\n]*\n?){0,4})/);
@@ -594,6 +708,8 @@ const pushes = (line) => {
   return m && { what: m[0].trim(), loses: /accept-data-loss|--force\b|reset|drop/.test(m[0]) };
 };
 
+const DEV_SERVER = /(?:^|[\s"'[,&;(])(next\s+dev|vite(?=\s*(?:$|["',\]]|--(?:host|port)))|nuxt\s+dev|astro\s+dev|remix\s+vite:dev|nodemon|ts-node-dev|tsx\s+watch|react-scripts\s+start|ng\s+serve|flask\s+run|manage\.py["',\s]+runserver|uvicorn[^&|;]*--reload|(?:npm|yarn|pnpm|bun)(?:["',\s]+run)?["',\s]+dev)(?=$|[\s"',\]])/;
+
 /** True when the file is a settings file and there is nothing more to read in it. */
 function auditSettings(path, lang, source, add) {
   const base = path.split('/').pop();
@@ -603,6 +719,10 @@ function auditSettings(path, lang, source, add) {
       const hit = pushes(m[2]);
       if (hit) push(hit, m.index, `The \`${m[1]}\` script`);
     }
+    // `start` is what a host runs. Create React App and Angular name their dev server that way, and are hosted as files.
+    const start = source.match(/"start(?::prod\w*)?"\s*:\s*"((?:[^"\\]|\\.){0,400})"/);
+    const dev = start && start[1].match(DEV_SERVER);
+    if (dev && !/react-scripts|ng\s+serve/.test(dev[1]) && /"(?:build|dev)"\s*:/.test(source) && !/"private-template"|"expo"/.test(source)) add('dev-server-in-production', start.index, `The \`start\` script runs \`${dev[1]}\`.`);
     return true;
   }
   if ((lang === 'docker' || /^(?:Procfile|fly\.toml|render\.ya?ml|vercel\.json|railway\.(?:json|toml))$/.test(base) || /(?:entrypoint|start|deploy|release)[\w.-]*\.sh$/.test(base)) && !/(?:^|[./-])(?:dev|local|test)/i.test(path)) {
@@ -610,6 +730,8 @@ function auditSettings(path, lang, source, add) {
     for (const l of source.split('\n')) {
       const hit = !/^\s*(?:#|\/\/)/.test(l) && pushes(l);
       if (hit) push(hit, o, 'The deploy');
+      const dev = /^\s*(?:CMD|ENTRYPOINT|web:)/.test(l) && l.match(DEV_SERVER);
+      if (dev) add('dev-server-in-production', o, `\`${l.trim().slice(0, 80)}\``);
       o += l.length + 1;
     }
     return lang !== 'json' && lang !== 'yaml';

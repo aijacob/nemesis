@@ -87,7 +87,7 @@ Only scan code and systems you own or are authorized to test.
 
 ### 1. Code scan with model verification
 
-A pattern pass with **299 rules** across JavaScript, TypeScript, Python, PHP, Ruby, Go, Java, Kotlin, C#, Terraform, Dockerfiles, Kubernetes and GitHub Actions flags candidates in seconds. Then the connected model reads the code around every candidate and decides whether it is actually exploitable.
+A pattern pass with **323 rules** across JavaScript, TypeScript, Python, PHP, Ruby, Go, Java, Kotlin, C#, Terraform, Dockerfiles, Kubernetes and GitHub Actions flags candidates in seconds. Then the connected model reads the code around every candidate and decides whether it is actually exploitable.
 
 - **Data flow across files.** Request input is followed through variables, helper functions and imports to the query, shell command, file path, URL, redirect, HTML, template or deserializer it ends up in (JavaScript, TypeScript, Python, PHP, Go). The finding lists every step, and the model checks that path. Values that were converted to a number, checked against a list or cleaned for that kind of sink are left alone.
 - **Consensus verification.** Every high or critical finding the model confirms goes to a second, independent session whose only job is to refute it. Disputed findings are marked `disputed` and never fail your build.
@@ -97,7 +97,7 @@ A pattern pass with **299 rules** across JavaScript, TypeScript, Python, PHP, Ru
 
 Categories: secrets in 70+ provider formats, SQL / NoSQL / command / code / template / LDAP / XPath injection, path traversal and zip slip, XSS, SSRF, open redirect, CORS, CSRF, cookies, JWT, deserialization, XXE, prototype pollution, ReDoS, mass assignment, weak crypto and randomness, TLS verification, debug mode, container and IaC misconfiguration, trust and identity flaws (Reply-To or spoofed `X-Forwarded-For` taken as identity, regex HTML sanitizers, content types compared as exact strings, MAX()+1 numbering races, one-time tokens redeemable twice, handlers that skip the visibility filter, LIKE wildcards, secrets in request URLs), and a full AI set (below). Run `nemesis rules` for the list.
 
-**After launch** (77 checks). Faults that pass every test on a laptop and hurt with real users: a balance two requests can spend twice, webhooks and payments handled twice, one user's page or variable served to another, calls without a timeout, retries without a pause, queues that loop for ever, WebSockets and cron routes open to anyone, OAuth without `state`. And the deployment files, read as a structure: Kubernetes, Helm, Terraform, Compose and nginx. These have no attacker to trace, so the model gets its own question for them: does this fault really happen here, and what prevents it?
+**After launch** (101 checks). Faults that pass every test on a laptop and hurt with real users: a balance two requests can spend twice, webhooks and payments handled twice, one user's page or variable served to another, calls without a timeout, retries without a pause, queues that loop for ever, WebSockets and cron routes open to anyone, OAuth without `state`, writes that never run or fail in silence, a browser that sets its own balance. Database migrations that lose data, lock a live table or break the version still running. And the deployment files, read as a structure: Kubernetes, Helm, Terraform, Compose and nginx. These have no attacker to trace, so the model gets its own question for them: does this fault really happen here, and what prevents it?
 
 ### 2. AI and agent security
 

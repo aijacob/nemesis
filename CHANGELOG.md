@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Drawn from a study of 21 open-source security projects and the supply chain and coding-agent attacks of 2026. 299 rules, up from 118.
+Drawn from a study of 21 open-source security projects and the supply chain and coding-agent attacks of 2026. 323 rules, up from 118.
 
 Follows data, not only lines
 - Request input is tracked through variables, helper functions and imported files to nine kinds of dangerous calls, in JavaScript, TypeScript, Python, PHP and Go. The path is shown in every report, exported as SARIF code flows and given to the model that verifies the finding.
@@ -10,8 +10,9 @@ Follows data, not only lines
 - Scans take about two to three times as long as before. A project of 2,800 files takes around 7 seconds.
 
 Finds what breaks after launch
-- 43 checks for code under load, on a retry and with two requests at once: money spent twice, webhooks handled twice, one user's data served to another, missing timeouts, endless retries and queues, open WebSockets and cron routes, OAuth without `state`, N+1 queries and more.
-- Kubernetes, Helm, Terraform, Compose and nginx files are read as a structure: 34 checks, up from 5 line patterns. The older rule ids stay the same.
+- 54 checks for code under load, on a retry and with two requests at once: money spent twice, webhooks handled twice, one user's data served to another, missing timeouts, endless retries and queues, open WebSockets and cron routes, OAuth without `state`, N+1 queries, balances the browser sets itself, writes that never run, and errors that nobody sees.
+- 5 checks for database migrations. They look at the newest files only, know which tables are new, and find data loss, locks, required columns without a default and renames that break the version still running.
+- Kubernetes, Helm, Terraform, Compose and nginx files are read as a structure: 42 checks, up from 5 line patterns. The older rule ids stay the same.
 - The verifying model has its own question for these. The old one asked for an attacker and would have thrown them out.
 
 Reads workflows as a structure

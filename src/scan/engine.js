@@ -8,6 +8,7 @@ import { auditWorkflow, isPipelineFile, auditDependabot, isDependabotFile } from
 import { auditWorkspaceFile, isWorkspaceFile, auditLink } from '../audit/workspace.js';
 import { auditDeploy, readsDeploy } from '../audit/deploy.js';
 import { auditRuntime } from '../audit/runtime.js';
+import { auditMigrations, isMigration } from '../audit/migrations.js';
 
 // Longer lines are minified or generated. They are skipped everywhere, because a pattern that is fine on
 // ordinary code can take minutes on one enormous line, and a repository could use that to stall a scan.
@@ -145,7 +146,7 @@ function auditFinding(rel, r, lines = []) {
     ruleId: rule.id,
     title: rule.title,
     severity: r.severity,
-    category: { CI: 'ci', IAC: 'infrastructure', RUN: 'reliability' }[rule.id.split('-')[1]] || 'agent',
+    category: { CI: 'ci', IAC: 'infrastructure', RUN: 'reliability', MIG: 'migrations' }[rule.id.split('-')[1]] || 'agent',
     cwe: rule.cwe,
     owasp: rule.owasp,
     file: rel,
@@ -164,10 +165,11 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
   const stats = { files: 0, bytes: 0, languages: {} };
   const only = onlyFiles ? new Set(onlyFiles.map((f) => f.replace(/\\/g, '/'))) : null;
   const flows = [];
+  const migrations = [];
   for (const f of walk(root, { ignore: cfg.ignore || [], includeTests: cfg.includeTests })) {
     // A changed helper can open a hole in a file that did not change, so data flow always reads the whole project.
     const skip = only && !only.has(f.rel);
-    if (skip && !followsFlow(f.lang)) continue;
+    if (skip && !followsFlow(f.lang) && !isMigration(f.rel)) continue;
     let text;
     try {
       text = readText(f.abs);
@@ -176,6 +178,8 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
     }
     if (text == null) continue;
     if (cfg.flow !== false && followsFlow(f.lang) && flows.length < MAX_FLOW_FILES) flows.push(analyzeFile(f.rel, text, f.lang));
+    // Which migrations are the newest can only be told from all of them.
+    if (isMigration(f.rel)) migrations.push({ path: f.rel, text });
     if (skip) continue;
     stats.files++;
     stats.bytes += f.size;
@@ -184,6 +188,12 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
     if (onProgress && stats.files % 200 === 0) onProgress(stats.files);
   }
   addFlows(findings, connect(flows), new Map(flows.map((f) => [f.rel, f.lines])), { only, suppressed });
+  for (const r of auditMigrations(migrations)) {
+    if (only && !only.has(r.path)) continue;
+    const lines = migrations.find((m) => m.path === r.path).text.split(/\r?\n/);
+    const f = auditFinding(r.path, r, lines);
+    if (!suppressed.has(f.id) && !ignoredInline(lines, r.line - 1, f.ruleId)) findings.push(f);
+  }
   for (const l of walkLinks(root, { ignore: cfg.ignore || [] })) {
     if (only && !only.has(l.rel)) continue;
     const r = auditLink(l.rel, l.target, l.resolved);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { auditMigrations, MIGRATION_CHECKS } from '../src/audit/migrations.js';
 import { scanRepo } from '../src/scan/engine.js';
 import { verifySystem, verifyUser, refuteSystem } from '../src/llm/prompts.js';
 import { auditDeploy, DEPLOY_CHECKS } from '../src/audit/deploy.js';
@@ -71,6 +72,14 @@ const DEPLOY = {
   'nginx-old-tls': ['nginx.conf', 'ssl_protocols TLSv1 TLSv1.1 TLSv1.2;\n', 'ssl_protocols TLSv1.2 TLSv1.3;\n'],
   'nginx-header-injection': ['nginx.conf', 'return 301 https://oldport.ae$uri;\n', 'return 301 https://oldport.ae$request_uri;\ntry_files $uri $uri/ /index.html;\n'],
   'nginx-autoindex': ['nginx.conf', 'autoindex on;\n', '# autoindex on;\nautoindex off;\n'],
+  'nginx-headers-lost': ['nginx.conf', 'server {\n  add_header X-Frame-Options DENY;\n  location /assets/ {\n    add_header Cache-Control "max-age=60";\n  }\n}\n', 'server {\n  add_header X-Frame-Options DENY;\n  location /assets/ {\n    add_header Cache-Control "max-age=60";\n    add_header X-Frame-Options DENY;\n  }\n  location / {\n    try_files $uri /index.html;\n  }\n}\n'],
+  'nginx-cors-any': ['nginx.conf', 'add_header Access-Control-Allow-Origin $http_origin;\nadd_header Access-Control-Allow-Credentials true;\n', 'add_header Access-Control-Allow-Origin $cors_origin;\nadd_header Access-Control-Allow-Credentials true;\n'],
+  'nginx-open-proxy': ['nginx.conf', 'location /img { proxy_pass http://$arg_host/; }\n', 'location /img { proxy_pass http://$backend; proxy_set_header Host $http_host; }\n'],
+  'nginx-status-public': ['nginx.conf', 'server { listen 80; location /s { stub_status; } }\n', 'server { listen 80; location /s { stub_status; allow 127.0.0.1; deny all; } }\n'],
+  'k8s-risky-rights': ['k8s/r.yaml', role('ClusterRole', 'rules:\n  - apiGroups: [""]\n    resources: ["secrets"]\n    verbs: ["get", "list"]\n'), role('ClusterRole', 'rules:\n  - apiGroups: [""]\n    resources: ["secrets"]\n    resourceNames: ["tls"]\n    verbs: ["get"]\n')],
+  'k8s-same-probes': ['k8s/web.yaml', pod('', `${SAFE}          livenessProbe:\n            httpGet: { path: /health, port: 3000 }\n`), pod('', `${SAFE}          livenessProbe:\n            httpGet: { path: /live, port: 3000 }\n`)],
+  'k8s-blocks-maintenance': ['k8s/pdb.yaml', 'apiVersion: policy/v1\nkind: PodDisruptionBudget\nmetadata:\n  name: w\nspec:\n  maxUnavailable: 0\n', 'apiVersion: policy/v1\nkind: PodDisruptionBudget\nmetadata:\n  name: w\nspec:\n  maxUnavailable: 1\n'],
+  'k8s-removed-api': ['k8s/cron.yaml', job('  concurrencyPolicy: Forbid\n').replace('batch/v1', 'batch/v1beta1'), job('  concurrencyPolicy: Forbid\n')],
   'nginx-caches-private-pages': ['nginx.conf', 'proxy_cache app;\nproxy_ignore_headers Cache-Control Set-Cookie;\n', 'proxy_cache app;\nproxy_no_cache $cookie_session;\nproxy_ignore_headers Cache-Control;\n'],
 };
 
@@ -87,6 +96,17 @@ const RUNTIME = {
   'payment-no-idempotency-key': ['src/pay.ts', 'ts', 'const p = await stripe.paymentIntents.create({ amount, currency });\n', 'const p = await stripe.paymentIntents.create({ amount, currency }, { idempotencyKey: id });\n'],
   'queue-poison-loop': ['src/worker.ts', 'ts', 'channel.consume(q, (msg) => {\n  try { work(msg); channel.ack(msg); } catch { channel.nack(msg); }\n});\n', 'channel.consume(q, (msg) => {\n  try { work(msg); channel.ack(msg); } catch { channel.nack(msg, false, false); }\n});\n'],
   'queue-failures-unseen': ['src/worker.ts', 'ts', "import { Worker } from 'bullmq';\nconst w = new Worker('mail', run);\n", "import { Worker } from 'bullmq';\nconst w = new Worker('mail', run);\nw.on('failed', report);\n"],
+  'browser-sets-balance': ['src/Shop.tsx', 'ts', "const buy = async () => {\n  const { error } = await supabase.from('profiles').update({ credits: credits - 5 }).eq('id', id);\n};\n", "const buy = async () => {\n  const { error } = await supabase.rpc('spend_credits', { amount: 5 });\n  const r = await supabase.from('profiles').update({ full_name: name }).eq('id', id);\n};\n"],
+  'write-never-runs': ['src/api/a.ts', 'ts', route("  prisma.post.create({ data });\n  supabase.from('posts').delete().eq('id', id);\n  return ok();"), route("  await prisma.post.create({ data });\n  const { error } = await supabase.from('posts').delete().eq('id', id);\n  const q = supabase.from('posts').insert(x);\n  after(() => prisma.log.create({ data }));\n  await Promise.all([\n    prisma.a.create({ data }),\n    prisma.b.create({ data }),\n  ]);\n  return prisma.c.create({ data });")],
+  'write-error-ignored': ['src/api/a.ts', 'ts', route("  await supabase.from('orders').insert({ total });\n  return ok();"), route("  const { error } = await supabase.from('orders').insert({ total });\n  if (error) throw error;\n  await supabase.from('orders').update(x).eq('id', id).throwOnError();")],
+  'error-swallowed': ['src/api/a.ts', 'ts', route('  try {\n    await prisma.order.create({ data });\n  } catch (e) {}\n  return ok();'), route('  try {\n    await prisma.order.create({ data });\n  } catch (e) { report(e); throw e; }\n  try { cache.warm(); } catch {}')],
+  'crash-ignored': ['src/server.js', 'js', "process.on('uncaughtException', (e) => { console.error(e); });\n", "process.on('uncaughtException', (e) => { console.error(e); process.exit(1); });\n"],
+  'redirect-in-try': ['app/actions.ts', 'ts', "import { redirect } from 'next/navigation';\nexport async function save() {\n  try {\n    await go();\n    redirect('/done');\n  } catch (e) {\n    return { error: 'x' };\n  }\n}\n", "import { redirect } from 'next/navigation';\nexport async function save() {\n  try {\n    await go();\n  } catch (e) {\n    return { error: 'x' };\n  }\n  redirect('/done');\n}\n"],
+  'task-may-vanish': ['app/jobs.py', 'py', 'async def go():\n    asyncio.create_task(send())\n', 'async def go():\n    t = asyncio.create_task(send())\n    tasks.add(t)\n'],
+  'cache-never-expires': ['src/cache.ts', 'ts', "import { Redis } from '@upstash/redis';\nawait redis.set(`cache:${id}`, value);\n", "import { Redis } from '@upstash/redis';\nawait redis.set(`cache:${id}`, value, { ex: 300 });\nawait redis.set('counter', 1);\n"],
+  'message-from-anywhere': ['src/Embed.tsx', 'ts', "window.addEventListener('message', (e) => { run(e.data); });\n", "window.addEventListener('message', (e) => { if (e.origin !== ME) return; run(e.data); });\nworker.addEventListener('message', (e) => run(e.data));\n"],
+  'get-changes-data': ['app/api/posts/route.ts', 'ts', route('  await prisma.post.delete({ where: { id } });', 'GET'), `${route('  return prisma.post.findMany({ take: 9 });', 'GET')}${route('  await prisma.post.delete({ where: { id } });', 'DELETE')}`],
+  'dev-server-in-production': ['Dockerfile', 'docker', 'FROM node:22\nCMD ["npm", "run", "dev"]\n', 'FROM node:22\nRUN npm run build\nCMD ["node", "server.js"]\n'],
   'call-no-timeout': ['src/geo.ts', 'ts', "const r = await fetch('https://geo.test/x');\n", "const r = await fetch('https://geo.test/x', { signal: AbortSignal.timeout(5000) });\n"],
   'server-no-timeout': ['main.go', 'go', 'func main() {\n  http.ListenAndServe(":8080", mux)\n}\n', 'func main() {\n  s := &http.Server{ReadHeaderTimeout: 5 * time.Second}\n  s.ListenAndServe()\n}\n'],
   'retry-no-backoff': ['src/call.ts', 'ts', 'async function go() {\n  for (let attempt = 0; attempt < 5; attempt++) {\n    try { return await client.post(url); } catch (e) { last = e; }\n  }\n}\n', 'async function go() {\n  for (let attempt = 0; attempt < 5; attempt++) {\n    try { return await client.post(url); } catch (e) { await sleep(2 ** attempt * 200); }\n  }\n}\n'],
@@ -199,7 +219,53 @@ test('a scan reports the new checks once, under stable ids', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nemesis-prod-'));
   fs.writeFileSync(path.join(dir, 'main.tf'), sg('0.0.0.0/0'));
   fs.writeFileSync(path.join(dir, 'pay.ts'), RUNTIME['lost-update'][2]);
+  fs.mkdirSync(path.join(dir, 'migrations'));
+  fs.writeFileSync(path.join(dir, 'migrations/1.sql'), 'CREATE TABLE a (id int);');
+  fs.writeFileSync(path.join(dir, 'migrations/2.sql'), 'DROP TABLE a;');
   const { findings } = await scanRepo(dir, {});
-  assert.deepEqual(findings.map((f) => `${f.ruleId} ${f.file}:${f.line} ${f.category}`), ['NMS-IAC-011 main.tf:2 infrastructure', 'NMS-RUN-001 pay.ts:4 reliability']);
+  assert.deepEqual(findings.map((f) => `${f.ruleId} ${f.file}:${f.line} ${f.category}`), ['NMS-IAC-011 main.tf:2 infrastructure', 'NMS-RUN-001 pay.ts:4 reliability', 'NMS-MIG-001 migrations/2.sql:1 migrations']);
   fs.rmSync(dir, { recursive: true });
+});
+
+// ---------- migrations ----------
+const INIT = { path: 'db/migrations/001_init.sql', text: 'CREATE TABLE users (id uuid PRIMARY KEY);\n' };
+const MIGRATIONS = {
+  'migration-loses-data': ['ALTER TABLE users DROP COLUMN phone;', 'ALTER TABLE users ALTER COLUMN phone DROP DEFAULT;\nDELETE FROM users WHERE banned;'],
+  'migration-breaks-running-app': ['ALTER TABLE users RENAME COLUMN name TO full_name;', 'ALTER TABLE users ADD COLUMN full_name text;'],
+  'migration-fails-on-existing-rows': ['ALTER TABLE users ADD COLUMN country text NOT NULL;', "ALTER TABLE users ADD COLUMN country text NOT NULL DEFAULT 'AE';"],
+  'migration-locks-table': ['CREATE INDEX i ON users (email);', 'CREATE INDEX CONCURRENTLY i ON users (email);'],
+  'migration-concurrent-in-transaction': ['BEGIN;\nCREATE INDEX CONCURRENTLY i ON users (email);\nCOMMIT;', 'BEGIN;\nCOMMIT;\nCREATE INDEX CONCURRENTLY i ON users (email);'],
+};
+const migrate = (...texts) => auditMigrations([INIT, ...texts.map((text, i) => ({ path: `db/migrations/${String(i + 2).padStart(3, '0')}.sql`, text }))]);
+
+test('migrations: every check has a pair here', () => assert.deepEqual(Object.keys(MIGRATION_CHECKS), Object.keys(MIGRATIONS)));
+for (const [check, [bad, good]] of Object.entries(MIGRATIONS)) {
+  test(`migrations: ${check}`, () => {
+    assert.ok(migrate(bad).some((r) => r.check === check), JSON.stringify(migrate(bad)));
+    assert.deepEqual(migrate(good), []);
+  });
+}
+
+test('migrations: new tables, first files, old files, rollbacks and comments are left alone', () => {
+  assert.deepEqual(migrate('CREATE TABLE posts (id int);\nCREATE INDEX p ON posts (id);\nALTER TABLE posts ADD COLUMN t text NOT NULL;\nDROP TABLE posts;'), []);
+  assert.deepEqual(auditMigrations([{ path: 'migrations/1.sql', text: 'DROP TABLE a;' }]), []);
+  assert.deepEqual(migrate('DROP TABLE users;', ...Array(5).fill('SELECT 1;')), []);
+  assert.deepEqual(auditMigrations([INIT, { path: 'db/migrations/002.down.sql', text: 'DROP TABLE users;' }]), []);
+  assert.deepEqual(migrate("-- DROP TABLE users;\n/* TRUNCATE users; */\nINSERT INTO n VALUES ('DROP TABLE users;');\nCREATE FUNCTION f() RETURNS void AS $$ BEGIN DELETE FROM users; END $$ LANGUAGE plpgsql;"), []);
+  const [r] = migrate('\n-- two\nALTER TABLE users\n  DROP COLUMN a,\n  DROP COLUMN "Bb";');
+  assert.equal(r.line, 3);
+  assert.match(r.detail, /`users\.a`, drops the column `users\.Bb`/);
+});
+
+test('migrations: MySQL has other locks, but data is lost the same way', () => {
+  const my = (text) => auditMigrations([{ path: 'migrations/1.sql', text: 'CREATE TABLE `u` (id INT AUTO_INCREMENT);' }, { path: 'migrations/2.sql', text }]).map((r) => r.check);
+  assert.deepEqual(my('CREATE INDEX i ON u (id);'), []);
+  assert.deepEqual(my('DROP TABLE u;'), ['migration-loses-data']);
+});
+
+test('start scripts: a real server, a hosted single-page app and a dev server', () => {
+  const start = (s) => auditRuntime('package.json', 'json', JSON.stringify({ scripts: { build: 'x', start: s } })).map((r) => r.check);
+  assert.deepEqual(start('next dev'), ['dev-server-in-production']);
+  assert.deepEqual(start('vite --host'), ['dev-server-in-production']);
+  for (const ok of ['next start', 'node dist/server.js', 'react-scripts start', 'vite preview', 'vite build']) assert.deepEqual(start(ok), [], ok);
 });
