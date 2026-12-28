@@ -172,7 +172,7 @@ test('Helm templates are read without running them', () => {
 
 test('a hostile file cannot stall the audits', () => {
   const start = Date.now();
-  for (const x of ['{', '{a', '(', '`${', 'for (const a of ', 'useEffect(() => {', 'const x = a.balance - ', '/*', 'resource "a" "b" {\n', 'ingress {\n', 'kind: Pod\n---\n', '\n']) {
+  for (const x of ['{', '{a', '(', '`${', 'for (const a of ', 'useEffect(() => {', 'const x = a.balance - ', '/*', 'resource "a" "b" {\n', 'ingress {\n', 'kind: Pod\n---\n', '\n', '}}{{']) {
     const s = x.repeat(Math.floor(60_000 / x.length));
     const lines = s.replace(/(.{1,200})/g, '$1\n');
     for (const src of [s, lines, `statement {${lines}`]) {

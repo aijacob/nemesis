@@ -95,7 +95,8 @@ function documents(source) {
   const lines = source.split(/\r?\n/).map((l) => {
     if (!l.includes('{{') || l.length > 5000) return l;
     // A line that is only template logic goes away; inside a value it becomes a word.
-    return /^\s*(?:-\s*)?(?:\{\{[^\n]*\}\}\s*)+$/.test(l) ? '' : l.replace(/["']?\{\{.*?\}\}["']?/g, 'HELM');
+    const rest = l.replace(/["']?\{\{.*?\}\}["']?/g, 'HELM');
+    return /^[\s-]*$/.test(rest.replaceAll('HELM', '')) ? '' : rest;
   });
   const docs = [];
   let from = 0;
