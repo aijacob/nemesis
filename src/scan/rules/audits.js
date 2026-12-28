@@ -1,6 +1,8 @@
 // Rules answered by reading a file as a structure instead of matching lines. The checks live in src/audit/.
 import { WORKFLOW_CHECKS, DEPENDABOT_CHECKS } from '../../audit/workflow.js';
 import { WORKSPACE_CHECKS } from '../../audit/workspace.js';
+import { DEPLOY_CHECKS } from '../../audit/deploy.js';
+import { RUNTIME_CHECKS } from '../../audit/runtime.js';
 
 // Ids are part of people's suppressions, so they are written out and never renumbered.
 const CI = {
@@ -20,16 +22,41 @@ const AGT = {
   'link-to-agent-config': '030',
 };
 
+const IAC = {
+  'k8s-privileged': '005', 'k8s-runs-as-root': '020', 'k8s-plain-secret': '021', 'k8s-cluster-admin': '022', 'k8s-anonymous-access': '023',
+  'k8s-public-database': '024', 'k8s-ingress-no-tls': '025', 'k8s-floating-image': '026', 'k8s-no-memory-limit': '027',
+  'k8s-no-readiness-probe': '028', 'k8s-cronjob-overlap': '029', 'helm-default-password': '030', 'helm-loose-dependency': '031',
+  'tf-public-bucket': '010', 'tf-open-port': '011', 'tf-public-database': '032', 'tf-unencrypted-storage': '012', 'tf-weak-tls': '033',
+  'tf-iam-wildcard': '013', 'tf-assume-role-anyone': '034', 'tf-secret-in-code': '035', 'tf-public-function': '036', 'tf-metadata-v1': '037',
+  'tf-no-backups': '038', 'tf-easy-to-delete': '039', 'tf-loose-module': '040', 'tf-queue-no-dead-letter': '041', 'compose-privileged': '005',
+  'compose-database-no-volume': '042', 'nginx-alias-traversal': '043', 'nginx-old-tls': '044', 'nginx-header-injection': '045',
+  'nginx-autoindex': '046', 'nginx-caches-private-pages': '047',
+};
+const RUN = {
+  'lost-update': '001', 'shared-request-state': '002', 'writes-not-atomic': '003', 'lock-no-expiry': '004', 'lock-released-by-anyone': '005',
+  'webhook-replay': '006', 'webhook-no-replay-window': '007', 'retry-charges-twice': '008', 'payment-no-idempotency-key': '009',
+  'queue-poison-loop': '010', 'queue-failures-unseen': '011', 'call-no-timeout': '012', 'server-no-timeout': '013', 'retry-no-backoff': '014',
+  'retry-forever': '015', 'call-in-transaction': '016', 'event-loop-blocked': '017', 'client-per-request': '018', 'memory-grows': '019',
+  'session-in-memory': '020', 'stream-no-cleanup': '021', 'effect-no-cleanup': '022', 'body-no-limit': '023', 'unbounded-query': '024',
+  'query-in-loop': '025', 'unbounded-fan-out': '026', 'fast-polling': '027', 'private-page-cached': '028', 'websocket-no-auth': '029',
+  'websocket-no-origin-check': '030', 'websocket-no-size-limit': '031', 'cron-endpoint-open': '032', 'sms-no-rate-limit': '033',
+  'auth-bypass-switch': '034', 'oauth-no-state': '035', 'oauth-no-pkce': '036', 'jwt-algorithm-not-pinned': '037', 'clock-tolerance-wide': '038',
+  'proxy-trusted-blindly': '039', 'grpc-no-tls': '040', 'schema-auto-sync': '041', 'schema-push-on-deploy': '042', 'internals-exposed': '043',
+};
+
 /** check name -> { ruleId, title, cwe, owasp, why, fix } */
 export const AUDITS = {};
-const add = (checks, ids, prefix, langs) => {
+const add = (checks, ids, prefix, langs, { owasp, confidence = 0.85 } = {}) => {
   for (const [name, c] of Object.entries(checks)) {
     if (!ids[name]) throw new Error(`no rule id for the ${name} check`);
-    AUDITS[name] = { id: `${prefix}-${ids[name]}`, langs, audit: true, title: c.title, severity: c.severity, cwe: c.cwe, owasp: /agent|hidden/.test(name) ? 'LLM01' : 'A08', confidence: 0.85, why: c.why, fix: c.fix };
+    AUDITS[name] = { id: `${prefix}-${ids[name]}`, langs, audit: true, title: c.title, severity: c.severity, cwe: c.cwe, owasp: owasp || (/agent|hidden/.test(name) ? 'LLM01' : 'A08'), confidence, why: c.why, fix: c.fix };
   }
 };
 add({ ...WORKFLOW_CHECKS, ...DEPENDABOT_CHECKS }, CI, 'NMS-CI', ['yaml']);
 add(WORKSPACE_CHECKS, AGT, 'NMS-AGT', ['json', 'toml', 'markdown']);
 
-// The first four exist as line patterns too (the fallback for files that cannot be parsed).
-export default Object.values(AUDITS).filter((r) => !/^NMS-CI-00[1-4]$/.test(r.id));
+add(DEPLOY_CHECKS, IAC, 'NMS-IAC', ['yaml', 'terraform', 'ini'], { owasp: 'A05' });
+add(RUNTIME_CHECKS, RUN, 'NMS-RUN', ['js', 'ts', 'py', 'go', 'php', 'json', 'docker'], { owasp: 'A04', confidence: 0.7 });
+
+// These exist as line patterns too (the fallback for files that cannot be read as a structure).
+export default Object.values(AUDITS).filter((r) => !/^NMS-(?:CI-00[1-4]|IAC-0(?:05|1[0-3]))$/.test(r.id));

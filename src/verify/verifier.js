@@ -64,7 +64,7 @@ export async function verifyFindings(root, findings, model, cfg, { onProgress } 
     const tag = P.boundary();
     try {
       const { context, header } = contextFor(root, f);
-      const v = await askJson(model, P.verifySystem(tag), P.verifyUser({ finding: f, context, header, tag }));
+      const v = await askJson(model, P.verifySystem(tag, f), P.verifyUser({ finding: f, context, header, tag }));
       if (!v || !['confirmed', 'false_positive', 'uncertain'].includes(v.verdict)) {
         f.status = 'uncertain';
         f.verification = { explanation: 'The model did not return a usable verdict.' };
@@ -85,7 +85,7 @@ export async function verifyFindings(root, findings, model, cfg, { onProgress } 
         if (cfg.consensus && f.status === 'confirmed' && sevRank(f.severity) >= sevRank('high')) {
           const tag2 = P.boundary();
           const { context: ctx2 } = contextFor(root, f, 60);
-          const r = await askJson(model, P.refuteSystem(tag2), P.refuteUser({ finding: f, verdict: v, context: ctx2.replaceAll(tag, tag2), tag: tag2 }), 800);
+          const r = await askJson(model, P.refuteSystem(tag2, f), P.refuteUser({ finding: f, verdict: v, context: ctx2.replaceAll(tag, tag2), tag: tag2 }), 800);
           f.verification.consensus = r ? { refuted: !!r.refuted, reason: String(r.reason || ''), confidence: clamp(r.confidence) } : null;
           if (r && r.refuted && clamp(r.confidence) >= 0.6) f.status = 'disputed';
         }

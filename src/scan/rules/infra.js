@@ -52,29 +52,29 @@ export default [
     confidence: 0.5,
   },
   {
-    id: 'NMS-IAC-005', title: 'Privileged container or host namespace', severity: 'high', cwe: 'CWE-250', owasp: 'A05', langs: ['yaml'],
+    id: 'NMS-IAC-005', deploy: true, title: 'Privileged container or host namespace', severity: 'high', cwe: 'CWE-250', owasp: 'A05', langs: ['yaml'],
     pattern: /privileged:\s*true|hostNetwork:\s*true|hostPID:\s*true|allowPrivilegeEscalation:\s*true|\/var\/run\/docker\.sock/,
     confidence: 0.7,
   },
   // ---------- Terraform / cloud ----------
   {
-    id: 'NMS-IAC-010', title: 'Storage bucket or resource open to the public', severity: 'high', cwe: 'CWE-732', owasp: 'A01', langs: ['terraform', 'yaml', 'json'],
+    id: 'NMS-IAC-010', deploy: true, title: 'Storage bucket or resource open to the public', severity: 'high', cwe: 'CWE-732', owasp: 'A01', langs: ['terraform', 'yaml', 'json'],
     pattern: /acl\s*=\s*["']public-read(?:-write)?["']|block_public_acls\s*=\s*false|"Principal"\s*:\s*"\*"|allUsers|allAuthenticatedUsers/,
     confidence: 0.6,
   },
   {
-    id: 'NMS-IAC-011', title: 'Security group open to the internet on a sensitive port', severity: 'high', cwe: 'CWE-284', owasp: 'A05', langs: ['terraform'],
+    id: 'NMS-IAC-011', deploy: true, title: 'Security group open to the internet on a sensitive port', severity: 'high', cwe: 'CWE-284', owasp: 'A05', langs: ['terraform'],
     pattern: /cidr_blocks\s*=\s*\[\s*"0\.0\.0\.0\/0"\s*\]/,
     requiresNear: { re: /from_port\s*=\s*(?:22|3389|3306|5432|6379|27017|9200|11211)\b/, lines: 8 },
     confidence: 0.7,
   },
   {
-    id: 'NMS-IAC-012', title: 'Encryption at rest disabled', severity: 'medium', cwe: 'CWE-311', owasp: 'A02', langs: ['terraform'],
+    id: 'NMS-IAC-012', deploy: true, title: 'Encryption at rest disabled', severity: 'medium', cwe: 'CWE-311', owasp: 'A02', langs: ['terraform'],
     pattern: /(?:encrypted|storage_encrypted|encryption_enabled|enable_encryption)\s*=\s*false/,
     confidence: 0.7,
   },
   {
-    id: 'NMS-IAC-013', title: 'IAM policy allows all actions on all resources', severity: 'high', cwe: 'CWE-269', owasp: 'A01', langs: ['terraform', 'json', 'yaml'],
+    id: 'NMS-IAC-013', deploy: true, title: 'IAM policy allows all actions on all resources', severity: 'high', cwe: 'CWE-269', owasp: 'A01', langs: ['terraform', 'json', 'yaml'],
     pattern: /"Action"\s*:\s*"\*"|actions\s*=\s*\[\s*"\*"\s*\]/,
     requiresNear: { re: /"Resource"\s*:\s*"\*"|resources\s*=\s*\[\s*"\*"\s*\]/, lines: 6 },
     confidence: 0.7,

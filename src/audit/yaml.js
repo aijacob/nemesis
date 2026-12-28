@@ -6,11 +6,12 @@ const MAX_SIZE = 600_000;
 const MAX_DEPTH = 60;
 const KEY = /^((?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s"'#&*!|>%@`{}[\],-][^:#]*?|-[^\s:#][^:#]*?|[^\s"'#[\]{},]))\s*:(?=\s|$)/;
 
-export function parseYaml(text) {
+/** `offset` is the number of lines before this text in its file. */
+export function parseYaml(text, offset = 0) {
   if (typeof text !== 'string' || text.length > MAX_SIZE) return null;
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map((raw, i) => {
     const m = raw.match(/^ */)[0].length;
-    return { n: i + 1, indent: m, raw, text: raw.slice(m) };
+    return { n: i + 1 + offset, indent: m, raw, text: raw.slice(m) };
   });
   const p = new Reader(lines);
   try {

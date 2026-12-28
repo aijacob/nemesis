@@ -6,6 +6,8 @@ import { AUDITS } from './rules/audits.js';
 import { analyzeFile, connect, followsFlow, RULE_BY_KIND } from './flow.js';
 import { auditWorkflow, isPipelineFile, auditDependabot, isDependabotFile } from '../audit/workflow.js';
 import { auditWorkspaceFile, isWorkspaceFile, auditLink } from '../audit/workspace.js';
+import { auditDeploy, readsDeploy } from '../audit/deploy.js';
+import { auditRuntime } from '../audit/runtime.js';
 
 // Longer lines are minified or generated. They are skipped everywhere, because a pattern that is fine on
 // ordinary code can take minutes on one enormous line, and a repository could use that to stall a scan.
@@ -54,8 +56,9 @@ export function scanText(rel, text, lang, { suppressed = new Set() } = {}) {
   // Documentation produces noise; only secrets and hidden-instruction checks apply there.
   if (lang === 'markdown') rules = rules.filter((r) => r.secret || r.langs.includes('markdown'));
   // Files with a structure are read as one. The line patterns for them are only a fallback.
-  const audited = auditFile(rel, text);
+  const audited = auditFile(rel, text, lang);
   if (audited?.pipeline) rules = rules.filter((r) => !r.pipeline);
+  if (audited?.deploy) rules = rules.filter((r) => !r.deploy);
   const readable = lines.filter((l) => l.length <= MAX_LINE && l.trim());
   const body = readable.join('\n');
   let masked;
@@ -124,14 +127,14 @@ export function scanText(rel, text, lang, { suppressed = new Set() } = {}) {
 // Line patterns that say less than an audit result on the same line.
 const OVERLAPS = new Set(['NMS-AI-031', 'NMS-AI-042', 'NMS-AI-043', 'NMS-IAC-002', 'NMS-AI-010', 'NMS-AI-070']);
 
-function auditFile(rel, text) {
+function auditFile(rel, text, lang) {
   if (isPipelineFile(rel)) {
     const results = auditWorkflow(rel, text);
     return results && { pipeline: true, results };
   }
   if (isDependabotFile(rel)) return { results: auditDependabot(text) || [] };
-  if (isWorkspaceFile(rel)) return { results: auditWorkspaceFile(rel, text) };
-  return null;
+  const results = [...(isWorkspaceFile(rel) ? auditWorkspaceFile(rel, text) : []), ...auditDeploy(rel, text), ...auditRuntime(rel, lang, text)];
+  return { deploy: readsDeploy(rel, text), results };
 }
 
 function auditFinding(rel, r, lines = []) {
@@ -142,7 +145,7 @@ function auditFinding(rel, r, lines = []) {
     ruleId: rule.id,
     title: rule.title,
     severity: r.severity,
-    category: rule.id.startsWith('NMS-CI') ? 'ci' : 'agent',
+    category: { CI: 'ci', IAC: 'infrastructure', RUN: 'reliability' }[rule.id.split('-')[1]] || 'agent',
     cwe: rule.cwe,
     owasp: rule.owasp,
     file: rel,
