@@ -8,6 +8,6 @@
   },
   "homepage": "https://github.com/aijacob/nemesis",
   "repository": "https://github.com/aijacob/nemesis",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": ["security", "sast", "red-team", "prompt-injection", "mcp", "sbom", "vulnerability"]
 }

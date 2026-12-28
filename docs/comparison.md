@@ -7,7 +7,7 @@ NEMESIS was built after studying [0security](https://github.com/0sec-labs/0secur
 | | NEMESIS | 0security |
 |---|---|---|
 | Telemetry | **None.** No analytics or crash-reporting code exists. | Anonymous usage events (PostHog) and crash reports on by default; opt out with `DO_NOT_TRACK=1`. |
-| Licensing | **MIT, every feature free.** | MIT/Apache core; SAML, SCIM, audit export, more than 5 team seats, Bitbucket PR review and more need an enterprise license. |
+| Licensing | **Apache 2.0, every feature free.** | MIT/Apache core; SAML, SCIM, audit export, more than 5 team seats, Bitbucket PR review and more need an enterprise license. |
 | Runtime dependencies | **0.** Plain Node.js 20+. | TypeScript monorepo with a large dependency tree, a Rust scanner binary and a separate Python engine. |
 | Install | `npx nemesis-security` | `curl … | bash` installer (checksum and attestation verified), Docker or source. |
 | Windows | First-class: no shell anywhere, path handling tested. | Supported; sandboxing on Windows arrived recently. |

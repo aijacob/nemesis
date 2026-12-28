@@ -5,6 +5,7 @@
 Drawn from a study of 21 open-source security projects and the supply chain and coding-agent attacks of 2026. 228 rules, up from 118.
 
 Follows data, not only lines
+- The license is now Apache 2.0 instead of MIT, with a NOTICE file that credits Athul Iyju Jacob. Versions already released stay under MIT.
 - Request input is tracked through variables, helper functions and imported files to nine kinds of dangerous calls, in JavaScript, TypeScript, Python, PHP and Go. The path is shown in every report, exported as SARIF code flows and given to the model that verifies the finding.
 - A pull request scan (`--diff`) also finds a hole when only one side of it changed, such as a database helper that stopped binding its parameter.
 - Scans take about two to three times as long as before. A project of 2,800 files takes around 7 seconds.
