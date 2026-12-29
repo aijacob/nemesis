@@ -11,7 +11,7 @@ Zero runtime dependencies. Zero telemetry. Every feature free.
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0 license"></a>
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="zero dependencies">
   <img src="https://img.shields.io/badge/telemetry-none-brightgreen" alt="no telemetry">
   <img src="https://img.shields.io/badge/node-%E2%89%A520-339933" alt="Node 20+">
@@ -291,4 +291,10 @@ Logo files are in [`assets/brand/`](assets/brand): the target-lock mark, the dot
 
 ## License
 
-[MIT](LICENSE) © Athul Iyju Jacob
+[Apache 2.0](LICENSE) © Athul Iyju Jacob
+
+**Using N.E.M.E.S.I.S. in your own project?** If you share it or something built on it, keep the [NOTICE](https://github.com/aijacob/nemesis/blob/main/NOTICE) file with it, as the license asks. A visible credit is optional and always welcome:
+
+```md
+[![Made with N.E.M.E.S.I.S.](https://img.shields.io/badge/made_with-N.E.M.E.S.I.S.-blue)](https://github.com/aijacob/nemesis)
+```
