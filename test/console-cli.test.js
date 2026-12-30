@@ -6,6 +6,8 @@ import path from 'node:path';
 import { startConsole } from '../src/server/server.js';
 import { saveRun } from '../src/store.js';
 import { cli, tmpdir, FIXTURE } from './helpers/util.js';
+import { HELP as SCAN } from '../src/commands/scan.js';
+import pkg from '../src/version.js';
 
 let srv;
 let dir;
@@ -94,9 +96,29 @@ test('ci init and init write config files', () => {
   const d = tmpdir();
   assert.equal(cli(['ci', 'init'], { cwd: d }).code, 0);
   const wf = fs.readFileSync(path.join(d, '.github/workflows/nemesis.yml'), 'utf8');
-  assert.match(wf, /aijacob\/nemesis@v1/);
+  assert.ok(wf.includes(`aijacob/nemesis@v${pkg.version}\n`), 'the workflow names a release that exists');
   assert.match(wf, /security-events: write/);
   assert.equal(cli(['ci', 'init'], { cwd: d }).code, 2, 'refuses to overwrite');
   assert.equal(cli(['init'], { cwd: d }).code, 0);
   assert.ok(!('baseUrl' in JSON.parse(fs.readFileSync(path.join(d, '.nemesis.json'), 'utf8'))));
+});
+
+test('a mistyped option or severity stops the run instead of loosening the gate', () => {
+  const d = tmpdir();
+  const run = (...a) => cli(['scan', d, '--no-verify', ...a]);
+  const typo = run('--fail-onn', 'low');
+  assert.equal(typo.code, 2);
+  assert.match(typo.stderr, /unknown option --fail-onn \(did you mean --fail-on\?\)/);
+  assert.match(run('--failon', 'low').stderr, /did you mean --fail-on\?/);
+  assert.equal(run('--no-verfy').code, 2);
+  assert.match(run('--fail-on', 'hihg').stderr, /fail-on must be one of info, low, medium, high, critical or none, not "hihg"/);
+  assert.equal(run('--fail-on').code, 2, '--fail-on without a value');
+  assert.equal(cli(['scan', d, '--no-verify'], { env: { NEMESIS_FAIL_ON: 'hihg' } }).code, 2, 'environment');
+  assert.equal(run('--fail-on', 'LOW').code, 0);
+});
+
+test('every option in the scan help is accepted', () => {
+  const flags = [...new Set(SCAN.match(/--[a-z][a-z-]+/g))];
+  assert.ok(flags.length > 12);
+  for (const f of flags) assert.doesNotMatch(cli(['scan', '--help', f]).stderr, /unknown option/, f);
 });
