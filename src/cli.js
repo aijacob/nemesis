@@ -8,6 +8,14 @@ const BOOLEAN = [
 ];
 const MULTI = ['ignore', 'category', 'transform', 'allow-host'];
 const COLLECT = ['forbid', 'secret'];
+// Options that take a value. Anything not listed here or above is refused, so a typo such as
+// --fail-onn cannot quietly leave a CI gate at its default.
+const VALUED = [
+  'adaptive', 'base-url', 'body', 'cmd', 'concurrency', 'config', 'cooldown', 'deep-files', 'diff', 'expires', 'fail-on',
+  'format', 'isolation', 'judge-model', 'judge-provider', 'kind', 'limit', 'max-attacks', 'max-verify', 'min-confidence',
+  'min-severity', 'model', 'open', 'output', 'path', 'port', 'provider', 'purpose', 'reason', 'remove', 'response-path', 'run',
+  'save', 'sbom', 'severity', 'status', 'system-prompt-file', 'target', 'test', 'test-command', 'url',
+];
 const ALIAS = { o: 'output', f: 'format', h: 'help', v: 'version', q: 'quiet', y: 'yes' };
 
 const COMMANDS = {
@@ -66,7 +74,7 @@ Zero telemetry. Zero runtime dependencies. Every feature is free.
 Only scan code you own or are authorized to test.`;
 
 export async function main(argv) {
-  const args = parseArgs(argv, { boolean: BOOLEAN, multi: MULTI, collect: COLLECT, alias: ALIAS });
+  const args = parseArgs(argv, { boolean: BOOLEAN, multi: MULTI, collect: COLLECT, alias: ALIAS, known: VALUED });
   if (args.version) {
     log.out(pkg.version);
     return 0;

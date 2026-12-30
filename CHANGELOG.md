@@ -26,6 +26,8 @@ Works with other tools
 - `nemesis import` reads SARIF, Gitleaks and Semgrep reports, merges duplicates, verifies each finding and hands it to `nemesis fix`.
 
 Also
+- A mistyped option (`--fail-onn low`) or severity is an error with exit code 2. Unknown options used to be ignored, so the gate stayed at its default without a word.
+- `nemesis ci init` and the README name an exact release of the Action. They used `@v1`, a tag that does not exist, so the workflow failed.
 - 61 more credential formats, found by the scan and masked before anything is sent.
 - MCP audit: servers that together let outside text move private data out, servers that hand an agent attack tools (HexStrike, MCP Kali Server, Metasploit MCP, Burp), and servers open to the whole network.
 - The verifier is told what is not a finding on its own, and to look for the place where a framework's protection is switched off. The deep review looks for security settings that fail open.

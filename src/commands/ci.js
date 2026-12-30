@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { log } from '../util/log.js';
+import pkg from '../version.js';
 
 export const HELP = `nemesis ci init [--provider anthropic|openai] [--force]
 
@@ -32,7 +33,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: aijacob/nemesis@v1
+      - uses: aijacob/nemesis@v${pkg.version}
         with:
           fail-on: high
           deps: true
