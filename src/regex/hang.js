@@ -7,6 +7,7 @@ import { countSteps, holds } from './match.js';
 const SAMPLES = Array.from('a1 _-.,:;!?/\\"\'<>()[]{}=&#%@+*~\n\t0zAZé\u0000').map((c) => c.codePointAt(0));
 const SHORT_RUN = 60000; // steps for one try
 const LONG_RUN = 400000;
+const GROW_RUN = 1500000;
 const PER_PATTERN = 4000000;
 class Tired extends Error {}
 const show = (cps) => String.fromCodePoint(...cps);
@@ -60,7 +61,9 @@ export function findHang(source, flags = '', { js = false, start = false, whole 
   const odd = [33, 0, 10].find((c) => !sets.some((s) => holds(s, c)));
   const suffixes = [[odd ?? 33], [], ...(odd === 10 ? [] : [[10]])];
 
-  let worst = null;
+  // Most text is easy, and one look at a medium length settles that. The rest is measured with the heaviest first, so
+  // that an easy weakness near the front of a long pattern cannot use up the allowance before a bad one has its turn.
+  const slow = [];
   try {
     for (const t of tries) {
       for (const suffix of suffixes) {
@@ -70,21 +73,39 @@ export function findHang(source, flags = '', { js = false, start = false, whole 
           out.push(...suffix);
           return out;
         };
-        // Most text is easy. One look at a medium length settles that before anything is measured.
         const probe = text(Math.max(40, Math.ceil(120 / t.pump.length)));
-        if (steps(probe).steps < probe.length * 24) continue;
-        const e = explodes(text, steps);
-        if (e) return { degree: Infinity, factor: e.factor, ...describe(t, suffix, e.repeats, text(e.repeats).length) };
-        const degree = grows(text, t.pump.length, steps);
-        if (degree >= 2 && (!worst || degree > worst.degree)) {
-          const repeats = Math.ceil(50000 / t.pump.length);
-          worst = { degree, ...describe(t, suffix, repeats, text(repeats).length) };
-        }
+        const weight = steps(probe).steps / probe.length;
+        if (weight >= 24) slow.push({ t, suffix, text, weight });
       }
     }
   } catch (e) {
     if (!(e instanceof Tired)) throw e;
   }
+  slow.sort((x, y) => y.weight - x.weight);
+  const each = (allowance, look) => {
+    budget.left = allowance;
+    try {
+      for (const s of slow) {
+        const found = look(s);
+        if (found) return found;
+      }
+    } catch (e) {
+      if (!(e instanceof Tired)) throw e;
+    }
+    return null;
+  };
+  const report = ({ t, suffix, text }, repeats) => describe(t, suffix, repeats, text(repeats).length);
+  const endless = each(PER_PATTERN, (s) => {
+    const e = explodes(s.text, steps);
+    return e && { degree: Infinity, factor: e.factor, ...report(s, e.repeats) };
+  });
+  if (endless) return endless;
+  let worst = null;
+  each(2 * PER_PATTERN, (s) => {
+    const degree = grows(s.text, s.t.pump.length, steps);
+    if (degree >= 2 && (!worst || degree > worst.degree)) worst = { degree, ...report(s, Math.ceil(50000 / s.t.pump.length)) };
+    return worst?.degree === 3; // nothing worse is left to find
+  });
   return worst;
 }
 
@@ -108,17 +129,24 @@ function explodes(text, steps) {
   return null;
 }
 
-// The power of the length the work grows with: 0 when it is about in step with the text.
+// The power of the length the work grows with: 0 when it is about in step with the text. Running out of steps is no
+// proof of anything, because easy work can be large too, so only growth that was seen counts: the text gets half as
+// long again each time, and the last two that finished are compared.
 function grows(text, size, steps) {
-  const n = Math.max(LIMIT, Math.round(60 / size));
-  const a = steps(text(n));
-  const b = steps(text(n * 2));
-  if (a.spent || b.spent) return 3;
-  if (b.steps / a.steps < 2.7) return 0;
-  const c = steps(text(n * 4), LONG_RUN);
-  if (c.spent) return 3;
-  const d = Math.log2(c.steps / b.steps);
-  return d > 2.5 ? 3 : d > 1.7 ? 2 : 0;
+  let n = Math.max(LIMIT, Math.round(30 / size));
+  let last = steps(text(n), GROW_RUN);
+  if (last.spent) return 2;
+  let power = 2;
+  for (let k = 0; k < 6; k++) {
+    const longer = Math.ceil(n * 1.5);
+    const now = steps(text(longer), GROW_RUN);
+    if (now.spent) break;
+    power = Math.log2(now.steps / last.steps) / Math.log2(longer / n);
+    if (power < 1.3) return 0;
+    n = longer;
+    last = now;
+  }
+  return power > 2.5 ? 3 : power > 1.7 ? 2 : 0;
 }
 
 // A repeat with a limit, such as {0,800}, stops making more work once the text is longer than the limit. Measured on

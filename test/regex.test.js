@@ -21,6 +21,17 @@ test('slow growth is told apart from hanging', () => {
   assert.ok(degree('exec\\(["\'][^"\']{0,800}["\'][^)]{0,800}\\$\\{') <= 2);
 });
 
+test('a bad part late in a long pattern is still found', () => {
+  // Each part before it is a little slow as well, and measuring those used to take up the whole allowance.
+  const route = 'Route::(get|post|put|patch|delete|any|match|resource|apiResource)\\(\\s*(?:\\[[^\\]]*\\]\\s*,\\s*)?[\'"]([^\'"]*)[\'"]\\s*,\\s*([^;]*?)\\)\\s*((?:->\\s*\\w+\\([^;]*?\\)\\s*)*);';
+  assert.equal(degree(route, 'gs'), Infinity);
+});
+
+test('much work is not taken for fast growth', () => {
+  assert.equal(degree('(?:password|passwd|pwd)\\w*[^;\\n]{0,40}(?:md5|sha1)\\(', 'i'), 2);
+  assert.equal(degree('@action\\([^)]*methods\\s*=\\s*\\[([^\\]]*)\\]'), 3);
+});
+
 test('what it reports really is slow in this engine', () => {
   const h = findHang('^(\\w+\\s?)*$', '', js);
   const run = (n) => {
