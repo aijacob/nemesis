@@ -5,6 +5,9 @@ import { rulesFor } from './rules/index.js';
 import { AUDITS } from './rules/audits.js';
 import { analyzeFile, connect, followsFlow, RULE_BY_KIND } from './flow.js';
 import { auditWorkflow, isPipelineFile, auditDependabot, isDependabotFile } from '../audit/workflow.js';
+import { extractRegexes, hasRegexes } from '../regex/extract.js';
+import { findHang } from '../regex/hang.js';
+import { REGEX_RULES } from './rules/regex.js';
 import { auditWorkspaceFile, isWorkspaceFile, auditLink } from '../audit/workspace.js';
 
 // Longer lines are minified or generated. They are skipped everywhere, because a pattern that is fine on
@@ -47,7 +50,7 @@ export function maskRegexExec(line, names = new Set()) {
     .replace(NAMED_EXEC, (all, name, dot) => (names.has(name) || REGEX_NAME.test(name) ? `${name}${dot}srch` : all));
 }
 
-export function scanText(rel, text, lang, { suppressed = new Set() } = {}) {
+export function scanText(rel, text, lang, { suppressed = new Set(), hangs = hangFinder() } = {}) {
   const findings = [];
   const lines = text.split(/\r?\n/);
   let rules = rulesFor(lang);
@@ -115,10 +118,64 @@ export function scanText(rel, text, lang, { suppressed = new Set() } = {}) {
       if (rule.once) break;
     }
   }
+  if (hasRegexes(lang)) findings.push(...slowRegexes(rel, text, lang, lines, hangs).filter((f) => !suppressed.has(f.id)));
   if (!audited) return findings;
   const extra = audited.results.map((r) => auditFinding(rel, r, lines)).filter((f) => f && !suppressed.has(f.id) && !ignoredInline(lines, f.line - 1, f.ruleId));
   const taken = new Set(extra.map((f) => f.line));
   return [...findings.filter((f) => !(taken.has(f.line) && OVERLAPS.has(f.ruleId))), ...extra];
+}
+
+// Measuring one pattern takes a few milliseconds. The same one is measured once, and a project full of them stops at a
+// total that takes about half a minute.
+const ALL_STEPS = 2e9;
+export function hangFinder() {
+  const known = new Map();
+  const meter = { left: ALL_STEPS };
+  const find = (r) => {
+    const k = [r.source, r.flags, r.js, r.start, r.whole].join('\0');
+    if (!known.has(k)) known.set(k, findHang(r.source, r.flags, { js: r.js, start: r.start, whole: r.whole, meter }));
+    return known.get(k);
+  };
+  find.meter = meter;
+  return find;
+}
+
+function slowRegexes(rel, text, lang, lines, hangs) {
+  const out = [];
+  const slow = [];
+  const starts = [0];
+  for (let z = text.indexOf('\n'); z >= 0; z = text.indexOf('\n', z + 1)) starts.push(z + 1);
+  let n = 0;
+  for (const r of extractRegexes(text, lang).sort((a, b) => a.index - b.index)) {
+    while (n + 1 < starts.length && starts[n + 1] <= r.index) n++;
+    const line = lines[n] || '';
+    if (line.length > MAX_LINE) continue;
+    const h = hangs(r);
+    if (!h) continue;
+    const rule = h.degree === Infinity ? REGEX_RULES.exponential : h.degree > 2 ? REGEX_RULES.steep : REGEX_RULES.slow;
+    if (ignoredInline(lines, n, rule.id)) continue;
+    const f = regexFinding(rel, rule, r, h, line, n + 1, r.index - starts[n] + 1);
+    if (rule === REGEX_RULES.slow) slow.push(f);
+    else out.push(f);
+  }
+  // These are common and only matter for long text, so a file gets one entry that names the lines.
+  if (slow.length) {
+    const others = [...new Set(slow.slice(1).map((f) => f.line))].filter((l) => l !== slow[0].line);
+    if (others.length) slow[0].verification.explanation += ` The same goes for line${others.length > 1 ? 's' : ''} ${others.slice(0, 12).join(', ')}${others.length > 12 ? ` and ${others.length - 12} more` : ''}.`;
+    out.push(slow[0]);
+  }
+  return out;
+}
+
+function regexFinding(rel, rule, r, h, line, at, column) {
+  const quote = (s) => JSON.stringify(s.length > 40 ? `${s.slice(0, 40)}...` : s).replace(/`/g, "'");
+  const attack = [h.prefix && quote(h.prefix), `${h.repeats} times ${quote(h.pump)}`, h.suffix && quote(h.suffix)].filter(Boolean).join(', then ');
+  const size = h.degree === Infinity ? `Measured on ${attack}: ${h.length} characters already take over 400,000 steps, and every further repeat multiplies that by about ${h.factor.toFixed(1)}.` : `Measured on text such as ${attack}: twice the text takes ${h.degree > 2 ? 'eight times as long or more' : 'four times as long'}.`;
+  return {
+    id: fingerprint(rule.id, rel, `${r.source}/${r.flags}`), ruleId: rule.id, title: rule.title, severity: rule.severity, category: 'denial-of-service', cwe: rule.cwe, owasp: rule.owasp,
+    file: rel, line: at, column, snippet: redact(line.trim()).slice(0, 300), confidence: rule.confidence, source: 'regex', status: 'unverified',
+    verification: { explanation: redact(`${size} ${rule.why}`), fix: rule.fix },
+  };
 }
 
 // Line patterns that say less than an audit result on the same line.
@@ -159,6 +216,7 @@ function auditFinding(rel, r, lines = []) {
 export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new Set(), onProgress } = {}) {
   const findings = [];
   const stats = { files: 0, bytes: 0, languages: {} };
+  const hangs = hangFinder();
   const only = onlyFiles ? new Set(onlyFiles.map((f) => f.replace(/\\/g, '/'))) : null;
   const flows = [];
   for (const f of walk(root, { ignore: cfg.ignore || [], includeTests: cfg.includeTests })) {
@@ -177,9 +235,10 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
     stats.files++;
     stats.bytes += f.size;
     if (f.lang) stats.languages[f.lang] = (stats.languages[f.lang] || 0) + 1;
-    findings.push(...scanText(f.rel, text, f.lang, { suppressed }));
+    findings.push(...scanText(f.rel, text, f.lang, { suppressed, hangs }));
     if (onProgress && stats.files % 200 === 0) onProgress(stats.files);
   }
+  if (hangs.meter.left <= 0) stats.regexLimit = true;
   addFlows(findings, connect(flows), new Map(flows.map((f) => [f.rel, f.lines])), { only, suppressed });
   for (const l of walkLinks(root, { ignore: cfg.ignore || [] })) {
     if (only && !only.has(l.rel)) continue;

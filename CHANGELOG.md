@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Drawn from a study of 21 open-source security projects and the supply chain and coding-agent attacks of 2026. 228 rules, up from 118.
+Drawn from a study of 21 open-source security projects and the supply chain and coding-agent attacks of 2026. 231 rules, up from 118.
 
 Follows data, not only lines
 - The license is now Apache 2.0 instead of MIT, with a NOTICE file that credits Athul Iyju Jacob. Versions already released stay under MIT.
@@ -14,12 +14,17 @@ Reads workflows as a structure
 - 24 checks for GitHub Actions and Dependabot, up from 4 line patterns. They know who can start a workflow, what it checks out and what it holds, so severity fits the case.
 - A title passed safely through `env:` is no longer reported as script injection.
 
+Finds regular expressions that hang
+- Patterns are measured, not guessed at. Each one is run on text made to be hard for it, in a matcher that counts steps, and reported when the work multiplies (high), grows with the third power (medium) or with the square (low, one entry per file). The finding shows the text.
+- JavaScript, TypeScript, Python, Java, Kotlin, PHP, Ruby and C#. Go and Rust are not affected by this problem.
+
 Checks the files that act on their own
 - 19 checks for coding-agent settings and hooks, editor tasks, dev containers, MCP launch commands, install scripts, instruction files and misleading links.
 - Invisible characters in Markdown were skipped by mistake. They are found and decoded now.
 
 Dependencies
 - Vulnerabilities used in real attacks (CISA KEV) come first and count as critical. The others show their EPSS chance.
+- Gradle projects (Android, Kotlin, Java) are read: lockfiles, version catalogs and build files. Library names in the SBOM use the correct Maven form.
 - New: versions published in the last 3 days (`--cooldown`), and packages that run a script when installed.
 
 Works with other tools
