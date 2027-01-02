@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Drawn from a study of 21 open-source security projects and the supply chain and coding-agent attacks of 2026. 228 rules, up from 118.
+Drawn from a study of 21 open-source security projects and the supply chain and coding-agent attacks of 2026, and an outside audit of a production support desk. 236 rules, up from 118.
 
 Follows data, not only lines
 - The license is now Apache 2.0 instead of MIT, with a NOTICE file that credits Athul Iyju Jacob. Versions already released stay under MIT.
@@ -17,6 +17,12 @@ Reads workflows as a structure
 Checks the files that act on their own
 - 19 checks for coding-agent settings and hooks, editor tasks, dev containers, MCP launch commands, install scripts, instruction files and misleading links.
 - Invisible characters in Markdown were skipped by mistake. They are found and decoded now.
+
+Trust boundaries
+- Eight checks from that audit (NMS-WEB-081 to 087, NMS-IAC-060): a masked secret restored although the address it is sent to changed, first-run setup that makes a stranger the administrator, two-factor setup that overwrites the working secret, `X-Forwarded-For` believed from any private address, inbound email trusted by From alone, API keys with no end date, webhooks answered before the event is stored, and base images past their end of life.
+- On the audited code before its fixes they point at 11 lines behind the reported problems. After the fixes they report nothing. On 17 large open-source projects they reported 8 places in total.
+- The deep review prompt covers the parts of the audit no pattern can see.
+- `node scripts/update-support-ends.js` refreshes the end-of-life dates from endoflife.date.
 
 Dependencies
 - Vulnerabilities used in real attacks (CISA KEV) come first and count as critical. The others show their EPSS chance.
