@@ -9,6 +9,9 @@ import { extractRegexes, hasRegexes } from '../regex/extract.js';
 import { findHang } from '../regex/hang.js';
 import { REGEX_RULES } from './rules/regex.js';
 import { auditWorkspaceFile, isWorkspaceFile, auditLink } from '../audit/workspace.js';
+import { auditDeploy, readsDeploy } from '../audit/deploy.js';
+import { auditRuntime } from '../audit/runtime.js';
+import { auditMigrations, isMigration } from '../audit/migrations.js';
 import { auditBoundary, CHECKS_SENDER, KEY_ENDS_LATER } from '../audit/boundary.js';
 
 // Longer lines are minified or generated. They are skipped everywhere, because a pattern that is fine on
@@ -60,6 +63,7 @@ export function scanText(rel, text, lang, { suppressed = new Set(), hangs = hang
   // Files with a structure are read as one. The line patterns for them are only a fallback.
   const audited = auditFile(rel, text, lang);
   if (audited?.pipeline) rules = rules.filter((r) => !r.pipeline);
+  if (audited?.deploy) rules = rules.filter((r) => !r.deploy);
   const readable = lines.filter((l) => l.length <= MAX_LINE && l.trim());
   const body = readable.join('\n');
   let masked;
@@ -188,8 +192,8 @@ function auditFile(rel, text, lang) {
     return results && { pipeline: true, results };
   }
   if (isDependabotFile(rel)) return { results: auditDependabot(text) || [] };
-  if (isWorkspaceFile(rel)) return { results: auditWorkspaceFile(rel, text) };
-  return { results: auditBoundary(rel, lang, text) };
+  const results = [...(isWorkspaceFile(rel) ? auditWorkspaceFile(rel, text) : []), ...auditDeploy(rel, text), ...auditRuntime(rel, lang, text), ...auditBoundary(rel, lang, text)];
+  return { deploy: readsDeploy(rel, text), results };
 }
 
 function auditFinding(rel, r, lines = []) {
@@ -200,7 +204,7 @@ function auditFinding(rel, r, lines = []) {
     ruleId: rule.id,
     title: rule.title,
     severity: r.severity,
-    category: { CI: 'ci', WEB: 'web', IAC: 'infrastructure' }[rule.id.split('-')[1]] || 'agent',
+    category: { CI: 'ci', WEB: 'web', IAC: 'infrastructure', RUN: 'reliability', MIG: 'migrations' }[rule.id.split('-')[1]] || 'agent',
     cwe: rule.cwe,
     owasp: rule.owasp,
     file: rel,
@@ -220,13 +224,14 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
   const hangs = hangFinder();
   const only = onlyFiles ? new Set(onlyFiles.map((f) => f.replace(/\\/g, '/'))) : null;
   const flows = [];
+  const migrations = [];
   // What one file leaves open, another may settle: a sender check in a helper, a later migration, the schema itself.
   const settled = { sender: false, keys: false, schema: false };
   for (const f of walk(root, { ignore: cfg.ignore || [], includeTests: cfg.includeTests })) {
     // A changed helper can open a hole in a file that did not change, so data flow always reads the whole project.
     const skip = only && !only.has(f.rel);
     const isSchema = /\.(?:sql|prisma)$/.test(f.rel);
-    if (skip && !followsFlow(f.lang) && !isSchema) continue;
+    if (skip && !followsFlow(f.lang) && !isSchema && !isMigration(f.rel)) continue;
     let text;
     try {
       text = readText(f.abs);
@@ -235,6 +240,8 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
     }
     if (text == null) continue;
     if (cfg.flow !== false && followsFlow(f.lang) && flows.length < MAX_FLOW_FILES) flows.push(analyzeFile(f.rel, text, f.lang));
+    // Which migrations are the newest can only be told from all of them.
+    if (isMigration(f.rel)) migrations.push({ path: f.rel, text });
     if (f.lang !== 'markdown') {
       settled.sender ||= CHECKS_SENDER.test(text);
       settled.keys ||= KEY_ENDS_LATER.test(text);
@@ -249,6 +256,12 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
   }
   if (hangs.meter.left <= 0) stats.regexLimit = true;
   addFlows(findings, connect(flows), new Map(flows.map((f) => [f.rel, f.lines])), { only, suppressed });
+  for (const r of auditMigrations(migrations)) {
+    if (only && !only.has(r.path)) continue;
+    const lines = migrations.find((m) => m.path === r.path).text.split(/\r?\n/);
+    const f = auditFinding(r.path, r, lines);
+    if (!suppressed.has(f.id) && !ignoredInline(lines, r.line - 1, f.ruleId)) findings.push(f);
+  }
   for (const l of walkLinks(root, { ignore: cfg.ignore || [] })) {
     if (only && !only.has(l.rel)) continue;
     const r = auditLink(l.rel, l.target, l.resolved);

@@ -6,6 +6,7 @@ import { scanRepo } from '../src/scan/engine.js';
 import { loadConfig } from '../src/config.js';
 import { auditBoundary } from '../src/audit/boundary.js';
 import { RULES } from '../src/scan/rules/index.js';
+import { isOperational } from '../src/llm/prompts.js';
 import { tmpdir } from './helpers/util.js';
 
 // Patterns from an outside audit of a production support desk: each flawed version must be found, each fixed one must not.
@@ -133,4 +134,10 @@ test('hostile files do not stall the boundary checks', () => {
       assert.ok(Date.now() - started < 3000, `${JSON.stringify(p)} took ${Date.now() - started} ms`);
     }
   }
+});
+
+test('faults without an attacker get the question that fits them', () => {
+  const asked = (ruleId) => isOperational({ ruleId });
+  assert.ok(asked('NMS-WEB-087') && asked('NMS-WEB-086') && asked('NMS-IAC-060'));
+  assert.ok(!asked('NMS-WEB-081') && !asked('NMS-WEB-082'));
 });

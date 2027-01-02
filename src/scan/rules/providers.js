@@ -1,6 +1,6 @@
 // Credential formats with a recognizable shape. The scanner and the redactor read the same table, so a key the scan
 // can find is also a key that never leaves the machine. Shapes come from the providers' documentation and from
-// gitleaks (Apache 2.0); patterns are written for this file.
+// gitleaks (MIT); patterns are written for this file.
 const B = String.raw`(?<![A-Za-z0-9_-])`;
 const E = String.raw`(?![A-Za-z0-9_-])`;
 const p = (id, name, body, severity = 'high', extra = {}) => ({ id, name, severity, re: new RegExp(B + body + E), ...extra });

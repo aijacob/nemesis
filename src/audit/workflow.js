@@ -1,7 +1,7 @@
 // GitHub Actions audit. Reads the workflow as a structure (triggers, jobs, steps), so a check can combine facts a
 // line pattern cannot: who can start this workflow, what it checks out, which secrets the job holds, what it runs.
 //
-// The checks are written from scratch. The weakness classes come from public research, mainly zizmor (Apache 2.0), poutine
+// The checks are written from scratch. The weakness classes come from public research, mainly zizmor (MIT), poutine
 // (Apache-2.0) and the agentic workflow vectors documented by Trail of Bits.
 import { parseYaml, get, lineOf, text, entries, items, strings } from './yaml.js';
 
