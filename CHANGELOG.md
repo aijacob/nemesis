@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2027-01-02)
 
 Drawn from a study of 21 open-source security projects and the supply chain and coding-agent attacks of 2026, and an outside audit of a production support desk. 236 rules, up from 118.
 
