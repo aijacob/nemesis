@@ -45,9 +45,11 @@ outputs:
 runs:
   using: 'composite'
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
-        node-version: '20'
+        node-version: '24'
+        # NEMESIS installs nothing. Left on, this fails in projects that name npm in package.json without a lockfile.
+        package-manager-cache: false
 
     - id: run
       shell: bash
@@ -103,7 +105,7 @@ runs:
 
     # hashFiles() only sees the workspace, so the step above says whether there is a report.
     - if: ${{ always() && inputs.sarif == 'true' && steps.run.outputs.sarif == 'true' }}
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@v4
       continue-on-error: true
       with:
         sarif_file: ${{ runner.temp }}/nemesis/nemesis.sarif
