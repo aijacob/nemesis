@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+GitHub Action
+- Runs on Node 24. Node 20 stopped getting security fixes in April 2026.
+- Sets up Node with `actions/setup-node@v7`, with its automatic npm cache off: it would fail in projects that name npm in `package.json` without a lockfile.
+- Uploads its report with `codeql-action@v4`.
+
 ## 1.3.0 (2027-01-02)
 
 334 rules, up from 236.

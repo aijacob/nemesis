@@ -17,13 +17,13 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
-        node: ['20', '22']
+        node: ['20', '22', '24']
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
       - run: git config --global user.email "ci@example.com" && git config --global user.name "CI"
@@ -37,7 +37,7 @@ jobs:
       security-events: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -50,9 +50,11 @@ jobs:
     # The Action must fail on a vulnerable app and still write its report.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # A project that names npm but has no lockfile must not stop the Action before it scans.
+      - run: npm pkg set packageManager=npm@10.9.0
       - id: vulnerable
         uses: ./
         continue-on-error: true
