@@ -152,7 +152,7 @@ function boundaryChecks(code, path, lang) {
 }
 
 // ---- images that no longer get security fixes ----
-const IMAGE = /^[^\S\n]*(?:FROM[^\S\n]+(?:--\S+[^\S\n]+)*|(?:-[^\S\n]+)?image:[^\S\n]*["']?)((?:[\w.-]+(?::\d+)?\/)*)([a-z]+):([\w.-]+)/gim;
+const IMAGE = /^[ \t]*(?:FROM[ \t]+(?:--\S+[ \t]+)*|(?:-[ \t]+)?image:[ \t]*["']?)((?:[\w.-]+(?::\d+)?\/)*)([a-z]+):([\w.-]+)/gim;
 
 // The products in a tag such as node:18-alpine3.19: what the image is, and the system it stands on.
 function productsIn(name, tag) {
@@ -171,11 +171,13 @@ function productsIn(name, tag) {
 
 export function endedImages(code, today = new Date().toISOString().slice(0, 10)) {
   const out = [];
+  let lastFrom = 0;
+  for (const m of all(code, /^[ \t]*FROM[ \t]/gim)) lastFrom = m.index;
   for (const m of all(code, IMAGE)) {
     if (m[1] && !/^(?:docker\.io\/)?(?:library\/)?$/.test(m[1])) continue;
     const ended = productsIn(m[2], m[3]).filter((p) => p.ends < today).sort((a, b) => a.ends.localeCompare(b.ends))[0];
     if (!ended) continue;
-    const last = !/^[^\S\n]*FROM\s/im.test(code.slice(m.index + m[0].length)); // earlier stages only build
+    const last = m.index >= lastFrom; // earlier stages only build
     out.push({ check: 'base-image-ended', index: m.index + m[0].search(/\S/), last, detail: `${ended.product} ${ended.cycle} got its last security fixes on ${ended.ends}.` });
   }
   return out;
@@ -186,9 +188,20 @@ const isCompose = (path) => /(^|\/)(?:docker-)?compose[^/]*\.ya?ml$/i.test(path)
 export function auditBoundary(path, lang, text) {
   const code = text.split(/\r?\n/).map((l) => (l.length > 4000 ? '' : l)).join('\n'); // minified or generated lines
   const found = lang === 'docker' || isCompose(path) ? endedImages(code) : boundaryChecks(code, path, lang);
+  const ends = [];
+  for (let i = code.indexOf('\n'); i >= 0; i = code.indexOf('\n', i + 1)) ends.push(i);
+  const lineOf = (index) => {
+    let lo = 0;
+    for (let hi = ends.length; lo < hi; ) {
+      const mid = (lo + hi) >> 1;
+      if (ends[mid] < index) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo + 1;
+  };
   return found.map((r) => ({
     check: r.check,
-    line: code.slice(0, r.index).split('\n').length,
+    line: lineOf(r.index),
     severity: r.last === false ? 'low' : BOUNDARY_CHECKS[r.check].severity, // an earlier build stage does not ship
     detail: r.detail,
   }));

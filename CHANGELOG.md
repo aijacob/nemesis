@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+239 rules, up from 236.
+
+Finds regular expressions that hang
+- Patterns are measured, not guessed at. Each one is run on text made to be hard for it, in a matcher that counts steps, and reported when the work multiplies (high), grows with the third power (medium) or with the square (low, one entry per file). The finding shows the text.
+- JavaScript, TypeScript, Python, Java, Kotlin, PHP, Ruby and C#. Go and Rust are not affected by this problem.
+
+Dependencies
+- Gradle projects (Android, Kotlin, Java) are read: lockfiles, version catalogs and build files. Library names in the SBOM use the correct Maven form.
+
 ## 1.2.0 (2027-01-02)
 
 Drawn from a study of 21 open-source security projects and the supply chain and coding-agent attacks of 2026, and an outside audit of a production support desk. 236 rules, up from 118.

@@ -15,6 +15,10 @@ export function purl(p) {
     const i = name.lastIndexOf('/');
     ns = name.slice(0, i).split('/').map(encodeURIComponent).join('/') + '/';
     name = name.slice(i + 1);
+  } else if (type === 'maven' && name.includes(':')) {
+    const [group, artifact] = name.split(':');
+    ns = `${encodeURIComponent(group)}/`;
+    name = artifact;
   } else if (type === 'pypi') {
     name = name.toLowerCase().replace(/[-_.]+/g, '-');
   }

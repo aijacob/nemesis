@@ -61,6 +61,8 @@ export async function scanCommand(args) {
   const { findings, stats } = await scanRepo(root, cfg, { files: only, suppressed: suppressedSet(root) });
   log.ok(`Pattern pass: ${findings.length} candidate(s) in ${stats.files} files (${Date.now() - t0} ms)`);
 
+  if (stats.regexLimit) notes.push('This project has a great many regular expressions. Some were not measured for hangs; scan its folders one at a time to cover them all.');
+
   let model = null;
   let all = findings;
   if (cfg.verify) {

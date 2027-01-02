@@ -1,6 +1,6 @@
 # Detection rules
 
-236 rules. Generated from `src/scan/rules/` and `src/audit/` by `npm run docs`; do not edit by hand. Run `nemesis rules` for the list in your version.
+239 rules. Generated from `src/scan/rules/` and `src/audit/` by `npm run docs`; do not edit by hand. Run `nemesis rules` for the list in your version.
 
 Every match is a **candidate**. With a model connected, each one is verified (and high or critical ones challenged by an independent session) before it is reported as confirmed.
 
@@ -197,6 +197,16 @@ Judged on the whole file, and on the rest of the project where that settles it:
 | NMS-CRY-005 | high | Password hashed without a slow KDF | CWE-916 | A02 | * |
 | NMS-CRY-006 | medium | RSA key shorter than 2048 bits | CWE-326 | A02 | * |
 | NMS-CRY-007 | low | bcrypt cost factor below 10 | CWE-916 | A02 | js, ts, py |
+
+## Denial of service
+
+Each regular expression is run on text written to be hard for it, in a matcher that counts steps, and reported only when the work was seen to grow. JavaScript, TypeScript, Python, Java, Kotlin, PHP, Ruby and C#. Go and Rust are not affected.
+
+| ID | Severity | Rule | CWE | Why it matters | Fix |
+|---|---|---|---|---|---|
+| NMS-DOS-001 | high | Regular expression that a short text can hang | CWE-1333 | Each extra piece of text multiplies the work, so a few dozen characters keep the program busy for minutes or for good. In Node.js nothing else runs in that time. | Make sure only one part of the pattern can match a given character, step through the text with indexOf or startsWith, or use an engine without backtracking (RE2). |
+| NMS-DOS-002 | medium | Regular expression that gets very slow on long text | CWE-1333 | Work grows with the cube of the length or worse, so some tens of kilobytes are enough to stop the program for minutes. | Cut the text to a sensible length first, give the repeats a limit, or split the check into simple steps. |
+| NMS-DOS-003 | low | Regular expression that slows down on very long text | CWE-1333 | Work grows with the square of the length. It matters when text from outside can be hundreds of kilobytes long, such as an address, a feed or an upload. | Limit the length of the text before matching. Trimming and splitting can be done without a pattern. |
 
 ## AI applications
 
