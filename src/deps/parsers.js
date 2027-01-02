@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { walk } from '../util/fs.js';
+import { isGradleLock, parseGradleLock } from './gradle.js';
 
 // Lockfile and manifest parsers. Each returns [{ name, version, ecosystem, direct, dev, file, license }].
 // OSV ecosystem names: npm, PyPI, Go, crates.io, Packagist, RubyGems, Maven, NuGet, Pub.
@@ -26,14 +27,14 @@ export function findLockfiles(root, cfg = {}) {
   const out = [];
   for (const f of walk(root, { ignore: cfg.ignore || [], includeTests: cfg.includeTests, maxFileBytes: 50 * 1024 * 1024 })) {
     const base = path.basename(f.rel);
-    if (LOCKFILES[base] || /^requirements[-_.\w]*\.txt$/i.test(base)) out.push(f);
+    if (LOCKFILES[base] || isGradleLock(f.rel) || /^requirements[-_.\w]*\.txt$/i.test(base)) out.push(f);
   }
   return out;
 }
 
 export function parseLockfile(abs, rel) {
   const base = path.basename(rel);
-  const fn = LOCKFILES[base] || (/^requirements[-_.\w]*\.txt$/i.test(base) ? parseRequirements : null);
+  const fn = LOCKFILES[base] || (isGradleLock(rel) ? parseGradleLock : null) || (/^requirements[-_.\w]*\.txt$/i.test(base) ? parseRequirements : null);
   if (!fn) return [];
   const text = fs.readFileSync(abs, 'utf8');
   const dir = path.dirname(abs);

@@ -12,8 +12,8 @@ test('every rule has the required fields and a valid severity', () => {
   for (const r of RULES) {
     assert.match(r.id, /^NMS-[A-Z]+-\d{3}$/, r.id);
     assert.ok(r.title && Array.isArray(r.langs), r.id);
-    // A rule matches lines, or belongs to an audit or data-flow check that explains itself.
-    if (r.audit || r.flow) assert.ok(r.why.length > 30 && r.fix.length > 15, r.id);
+    // A rule matches lines, or belongs to an audit, data-flow or measured check that explains itself.
+    if (r.audit || r.flow || r.measured) assert.ok(r.why.length > 30 && r.fix.length > 15, r.id);
     else assert.ok(r.pattern instanceof RegExp, r.id);
     assert.ok(['critical', 'high', 'medium', 'low', 'info'].includes(r.severity), r.id);
     assert.ok(r.confidence > 0 && r.confidence <= 1, r.id);

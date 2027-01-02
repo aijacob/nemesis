@@ -125,11 +125,12 @@ test('an old image in an earlier build stage counts less', () => {
 });
 
 test('hostile files do not stall the boundary checks', () => {
-  const parts = ['SET totp_secret = ', 'CREATE TABLE api_keys (', 'SELECT COUNT(*) FROM users role: "admin" setup ', 'X-Forwarded-For remoteAddress ', 'webhook res.sendStatus(200); ', "x === '****' url ", 'mailparser mail.from ', 'FROM node:'];
+  const parts = ['SET totp_secret = ', 'CREATE TABLE api_keys (', 'SELECT COUNT(*) FROM users role: "admin" setup ', 'X-Forwarded-For remoteAddress ', 'webhook res.sendStatus(200); ', "x === '****' url ", 'mailparser mail.from ', 'FROM node:', 'FROM alpine:3.12', 'image: alpine:3.12'];
   for (const sep of ['', '\n']) {
     for (const p of parts) {
       const started = Date.now();
       auditBoundary('api/webhook.ts', 'ts', `mailparser setup\n${(p + sep).repeat(6000)}`);
+      auditBoundary('docker-compose.yml', 'yaml', (p + sep).repeat(20000));
       assert.ok(Date.now() - started < 3000, `${JSON.stringify(p)} took ${Date.now() - started} ms`);
     }
   }

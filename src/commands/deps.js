@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig } from '../config.js';
 import { findLockfiles, parseLockfile, directDependencies } from '../deps/parsers.js';
+import { gradleDeclared } from '../deps/gradle.js';
 import { queryOsv, osvDetails, severityOf, fixedVersions, existsInRegistry, typosquatOf, licenseRisk, key } from '../deps/checks.js';
 import { exploitData, annotate, exploitText, cvesOf } from '../deps/exploited.js';
 import { toCycloneDx } from '../deps/sbom.js';
@@ -16,7 +17,8 @@ import pkg from '../version.js';
 export const HELP = `nemesis deps [path] [options]
 nemesis sbom [path] -o sbom.cdx.json
 
-Audit dependencies across npm, PyPI, Go, crates.io, Packagist, RubyGems, Pub and NuGet lockfiles.
+Audit dependencies across npm, PyPI, Go, crates.io, Packagist, RubyGems, Pub and NuGet lockfiles,
+and Gradle projects (Android, Kotlin, Java): lockfiles, version catalogs and build files.
   - known vulnerabilities and malicious packages (OSV.dev, free, no key)
   - which of them attackers use now (CISA KEV) or probably will soon (EPSS), so you know what to fix first
   - versions published in the last few days, before anyone had time to notice a hijack
@@ -50,8 +52,11 @@ export async function depsCommand(args) {
       notes.push(`could not parse ${lf.rel}: ${e.message}`);
     }
   }
+  const gradle = gradleDeclared(root, cfg, pkgs);
+  pkgs.push(...gradle.pkgs);
   const direct = directDependencies(root);
-  log.step(`Found ${pkgs.length} package(s) in ${lockfiles.length} lockfile(s)${lockfiles.length ? `: ${lockfiles.map((l) => l.rel).join(', ')}` : ''}`);
+  log.step(`Found ${pkgs.length} package(s) in ${lockfiles.length} lockfile(s)${lockfiles.length ? `: ${lockfiles.map((l) => l.rel).join(', ')}` : ''}${gradle.pkgs.length ? `, ${gradle.pkgs.length} of them named in Gradle build files` : ''}`);
+  notes.push(...gradle.notes);
   if (!lockfiles.length && direct.length) notes.push('No lockfile found. Versions are unpinned, so vulnerability results are incomplete. Commit a lockfile.');
 
   if (args.sbomOnly) {

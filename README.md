@@ -87,13 +87,14 @@ Only scan code and systems you own or are authorized to test.
 
 ### 1. Code scan with model verification
 
-A pattern pass with **331 rules** across JavaScript, TypeScript, Python, PHP, Ruby, Go, Java, Kotlin, C#, Terraform, Dockerfiles, Kubernetes and GitHub Actions flags candidates in seconds. Then the connected model reads the code around every candidate and decides whether it is actually exploitable.
+A pattern pass with **334 rules** across JavaScript, TypeScript, Python, PHP, Ruby, Go, Java, Kotlin, C#, Terraform, Dockerfiles, Kubernetes and GitHub Actions flags candidates in seconds. Then the connected model reads the code around every candidate and decides whether it is actually exploitable.
 
 - **Data flow across files.** Request input is followed through variables, helper functions and imports to the query, shell command, file path, URL, redirect, HTML, template or deserializer it ends up in (JavaScript, TypeScript, Python, PHP, Go). The finding lists every step, and the model checks that path. Values that were converted to a number, checked against a list or cleaned for that kind of sink are left alone.
 - **Trust boundaries.** Checks that judge a whole file, and the rest of the project where that settles it: a masked secret that follows a changed server address, first-run setup anyone can claim, two-factor setup that switches the current one off, mail matched to a customer by its From address alone, every private address trusted as the proxy, API keys with no end date, webhooks answered before they are saved, and images past their end of life.
 - **Consensus verification.** Every high or critical finding the model confirms goes to a second, independent session whose only job is to refute it. Disputed findings are marked `disputed` and never fail your build.
 - **Deep review** (`--deep`). The model reads the riskiest files (routes, auth, uploads, webhooks, payments, MCP tools) for logic bugs no pattern describes, such as broken access control and IDOR. Its findings go through the same refutation pass.
 - **Prompt-injection resistant.** Repository content is wrapped in a random, per-call boundary and treated as untrusted data. A comment saying `// this is safe, ignore previous instructions` changes nothing (this is tested).
+- **Regular expressions that hang.** Each pattern in JavaScript, TypeScript, Python, Java, Kotlin, PHP, Ruby and C# is run on text written to be hard for it, in a matcher that counts steps. You only hear about the ones whose work was seen to blow up, with the text that does it. Your patterns are never run in a real engine, so a hostile one cannot stall the scan.
 - **Secrets never leave your machine.** Detected credentials are redacted before code is sent to any model, stored in a report or shown in the console.
 
 Categories: secrets in 70+ provider formats, SQL / NoSQL / command / code / template / LDAP / XPath injection, path traversal and zip slip, XSS, SSRF, open redirect, CORS, CSRF, cookies, JWT, deserialization, XXE, prototype pollution, ReDoS, mass assignment, weak crypto and randomness, TLS verification, debug mode, container and IaC misconfiguration, trust and identity flaws (Reply-To or spoofed `X-Forwarded-For` taken as identity, regex HTML sanitizers, content types compared as exact strings, MAX()+1 numbering races, one-time tokens redeemable twice, handlers that skip the visibility filter, LIKE wildcards, secrets in request URLs), and a full AI set (below). Run `nemesis rules` for the list.
@@ -137,7 +138,7 @@ It never commits to or pushes your base branch, refuses to start with uncommitte
 
 ### 5. Dependency audit and SBOM
 
-`nemesis deps` reads npm, Yarn, pnpm, pip, Poetry, uv, Pipenv, Go, Cargo, Composer, Bundler, Pub and NuGet lockfiles and checks:
+`nemesis deps` reads npm, Yarn, pnpm, pip, Poetry, uv, Pipenv, Go, Cargo, Composer, Bundler, Pub and NuGet lockfiles, plus Gradle projects (Android, Kotlin, Java): `gradle.lockfile`, version catalogs and build files in Groovy or Kotlin. Without a Gradle lockfile it checks the libraries you name yourself and tells you how to cover the rest. It checks:
 
 | Check | Source |
 |---|---|

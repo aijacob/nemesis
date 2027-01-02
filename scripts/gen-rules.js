@@ -2,9 +2,10 @@
 import fs from 'node:fs';
 import { RULES } from '../src/scan/rules/index.js';
 
-const NAME = { secrets: 'Secrets', injection: 'Injection', web: 'Web', crypto: 'Cryptography', ai: 'AI applications', ci: 'GitHub Actions and Dependabot', agent: 'Agent and editor files', infrastructure: 'Infrastructure', migrations: 'Database migrations', reliability: 'Under load, on a retry, at the same time', 'data-flow': 'Data flow' };
+const NAME = { secrets: 'Secrets', injection: 'Injection', web: 'Web', crypto: 'Cryptography', ai: 'AI applications', ci: 'GitHub Actions and Dependabot', agent: 'Agent and editor files', infrastructure: 'Infrastructure', migrations: 'Database migrations', reliability: 'Under load, on a retry, at the same time', 'data-flow': 'Data flow', 'denial-of-service': 'Denial of service' };
 const NOTE = {
   'data-flow': 'Request input followed through variables, helper functions and imports to a dangerous call. JavaScript, TypeScript, Python, PHP and Go. When a line pattern already covers the line, the path is attached to that finding instead.',
+  'denial-of-service': 'Each regular expression is run on text written to be hard for it, in a matcher that counts steps, and reported only when the work was seen to grow. JavaScript, TypeScript, Python, Java, Kotlin, PHP, Ruby and C#. Go and Rust are not affected.',
   ci: 'The workflow is read as a structure, so a check can combine the trigger, the permissions, what is checked out and what runs. The first four also exist as line patterns for files that are not valid YAML.',
   infrastructure: 'Kubernetes, Helm, Terraform, Compose and nginx files are read as a structure. The others are line patterns.',
   migrations: 'Only the five newest files of each folder count: the older ones have run. A table created in the same file is empty, so nothing in it can be locked or lost.',
@@ -16,7 +17,7 @@ const MCP = ['Server launched unpinned through npx, uvx, bunx or pipx', 'Contain
 
 const cell = (s) => String(s ?? '').replace(/\|/g, '\\|');
 const out = ['# Detection rules', '', `${RULES.length} rules. Generated from \`src/scan/rules/\` and \`src/audit/\` by \`npm run docs\`; do not edit by hand. Run \`nemesis rules\` for the list in your version.`, '', 'Every match is a **candidate**. With a model connected, each one is verified (and high or critical ones challenged by an independent session) before it is reported as confirmed.', ''];
-for (const cat of ['secrets', 'injection', 'data-flow', 'web', 'crypto', 'ai', 'agent', 'ci', 'infrastructure', 'migrations', 'reliability']) {
+for (const cat of ['secrets', 'injection', 'data-flow', 'web', 'crypto', 'denial-of-service', 'ai', 'agent', 'ci', 'infrastructure', 'migrations', 'reliability']) {
   const list = RULES.filter((r) => r.category === cat).sort((a, b) => a.id.localeCompare(b.id));
   out.push(`## ${NAME[cat]}`, '');
   if (NOTE[cat]) out.push(NOTE[cat], '');

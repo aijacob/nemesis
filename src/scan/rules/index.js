@@ -6,10 +6,11 @@ import ai from './ai.js';
 import infra from './infra.js';
 import audits from './audits.js';
 import flows from './flows.js';
+import regex from './regex.js';
 
-const CATEGORY = { SEC: 'secrets', INJ: 'injection', WEB: 'web', CRY: 'crypto', AI: 'ai', CI: 'ci', IAC: 'infrastructure', AGT: 'agent', RUN: 'reliability', MIG: 'migrations', FLOW: 'data-flow' };
+const CATEGORY = { SEC: 'secrets', INJ: 'injection', WEB: 'web', CRY: 'crypto', AI: 'ai', CI: 'ci', IAC: 'infrastructure', AGT: 'agent', RUN: 'reliability', MIG: 'migrations', FLOW: 'data-flow', DOS: 'denial-of-service' };
 
-export const RULES = [...secrets, ...injection, ...web, ...crypto, ...ai, ...infra, ...audits, ...flows].map((r) => ({
+export const RULES = [...secrets, ...injection, ...web, ...crypto, ...ai, ...infra, ...audits, ...flows, ...regex].map((r) => ({
   category: CATEGORY[r.id.split('-')[1]] || 'other',
   ...r,
 }));

@@ -2,13 +2,20 @@
 
 ## Unreleased
 
-331 rules, up from 236.
+334 rules, up from 236.
 
 Finds what breaks after launch
 - 54 checks for code under load, on a retry and with two requests at once: money spent twice, webhooks handled twice, one user's data served to another, missing timeouts, endless retries and queues, open WebSockets and cron routes, OAuth without `state`, N+1 queries, balances the browser sets itself, writes that never run, and errors that nobody sees.
 - 5 checks for database migrations. They look at the newest files only, know which tables are new, and find data loss, locks, required columns without a default and renames that break the version still running.
 - Kubernetes, Helm, Terraform, Compose and nginx files are read as a structure: 42 checks, up from 5 line patterns. The older rule ids stay the same.
 - The verifying model has its own question for these. The old one asked for an attacker and would have thrown them out.
+
+Finds regular expressions that hang
+- Patterns are measured, not guessed at. Each one is run on text made to be hard for it, in a matcher that counts steps, and reported when the work multiplies (high), grows with the third power (medium) or with the square (low, one entry per file). The finding shows the text.
+- JavaScript, TypeScript, Python, Java, Kotlin, PHP, Ruby and C#. Go and Rust are not affected by this problem.
+
+Dependencies
+- Gradle projects (Android, Kotlin, Java) are read: lockfiles, version catalogs and build files. Library names in the SBOM use the correct Maven form.
 
 Also
 - zizmor and gitleaks are credited under their own license again, which is MIT.
