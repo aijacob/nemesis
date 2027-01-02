@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (2027-01-02)
 
 334 rules, up from 236.
 
@@ -18,6 +18,7 @@ Dependencies
 - Gradle projects (Android, Kotlin, Java) are read: lockfiles, version catalogs and build files. Library names in the SBOM use the correct Maven form.
 
 Also
+- A Dockerfile or compose file built to be slow no longer holds up the base image check, which was new in 1.2.0.
 - zizmor and gitleaks are credited under their own license again, which is MIT.
 
 ## 1.2.0 (2027-01-02)
