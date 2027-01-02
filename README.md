@@ -198,7 +198,7 @@ nemesis redteam --target command --cmd "python agent.py"   # sandboxed on Linux 
 |---|---|
 | **CLI** | `nemesis <command>` on Windows, macOS and Linux |
 | **Web console** | `nemesis console`: browse runs, filter, export, accept risk, start scans |
-| **GitHub Action** | `uses: aijacob/nemesis@v1.3.0`: PR scan of changed files, SARIF to code scanning, one sticky PR comment |
+| **GitHub Action** | `uses: aijacob/nemesis@v1.3.1`: PR scan of changed files, SARIF to code scanning, one sticky PR comment |
 | **Claude Code plugin** | `/plugin marketplace add aijacob/nemesis` then `/plugin install nemesis@nemesis`. Claude itself verifies findings, so no second API key is needed. Adds `/nemesis:scan`, `/nemesis:fix`, `/nemesis:deps`, `/nemesis:import`, `/nemesis:redteam` |
 | **Library** | `import { scanRepo, runRedteam } from 'nemesis-security'` |
 
@@ -219,7 +219,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: aijacob/nemesis@v1.3.0
+      - uses: aijacob/nemesis@v1.3.1
         with:
           fail-on: high
         env:

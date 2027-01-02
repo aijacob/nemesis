@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.1 (2027-01-02)
 
 GitHub Action
 - Runs on Node 24. Node 20 stopped getting security fixes in April 2026.
