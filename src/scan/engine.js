@@ -6,6 +6,7 @@ import { AUDITS } from './rules/audits.js';
 import { analyzeFile, connect, followsFlow, RULE_BY_KIND } from './flow.js';
 import { auditWorkflow, isPipelineFile, auditDependabot, isDependabotFile } from '../audit/workflow.js';
 import { auditWorkspaceFile, isWorkspaceFile, auditLink } from '../audit/workspace.js';
+import { auditBoundary, CHECKS_SENDER, KEY_ENDS_LATER } from '../audit/boundary.js';
 
 // Longer lines are minified or generated. They are skipped everywhere, because a pattern that is fine on
 // ordinary code can take minutes on one enormous line, and a repository could use that to stall a scan.
@@ -54,7 +55,7 @@ export function scanText(rel, text, lang, { suppressed = new Set() } = {}) {
   // Documentation produces noise; only secrets and hidden-instruction checks apply there.
   if (lang === 'markdown') rules = rules.filter((r) => r.secret || r.langs.includes('markdown'));
   // Files with a structure are read as one. The line patterns for them are only a fallback.
-  const audited = auditFile(rel, text);
+  const audited = auditFile(rel, text, lang);
   if (audited?.pipeline) rules = rules.filter((r) => !r.pipeline);
   const readable = lines.filter((l) => l.length <= MAX_LINE && l.trim());
   const body = readable.join('\n');
@@ -115,7 +116,7 @@ export function scanText(rel, text, lang, { suppressed = new Set() } = {}) {
       if (rule.once) break;
     }
   }
-  if (!audited) return findings;
+  if (!audited?.results.length) return findings;
   const extra = audited.results.map((r) => auditFinding(rel, r, lines)).filter((f) => f && !suppressed.has(f.id) && !ignoredInline(lines, f.line - 1, f.ruleId));
   const taken = new Set(extra.map((f) => f.line));
   return [...findings.filter((f) => !(taken.has(f.line) && OVERLAPS.has(f.ruleId))), ...extra];
@@ -124,14 +125,14 @@ export function scanText(rel, text, lang, { suppressed = new Set() } = {}) {
 // Line patterns that say less than an audit result on the same line.
 const OVERLAPS = new Set(['NMS-AI-031', 'NMS-AI-042', 'NMS-AI-043', 'NMS-IAC-002', 'NMS-AI-010', 'NMS-AI-070']);
 
-function auditFile(rel, text) {
+function auditFile(rel, text, lang) {
   if (isPipelineFile(rel)) {
     const results = auditWorkflow(rel, text);
     return results && { pipeline: true, results };
   }
   if (isDependabotFile(rel)) return { results: auditDependabot(text) || [] };
   if (isWorkspaceFile(rel)) return { results: auditWorkspaceFile(rel, text) };
-  return null;
+  return { results: auditBoundary(rel, lang, text) };
 }
 
 function auditFinding(rel, r, lines = []) {
@@ -142,7 +143,7 @@ function auditFinding(rel, r, lines = []) {
     ruleId: rule.id,
     title: rule.title,
     severity: r.severity,
-    category: rule.id.startsWith('NMS-CI') ? 'ci' : 'agent',
+    category: { CI: 'ci', WEB: 'web', IAC: 'infrastructure' }[rule.id.split('-')[1]] || 'agent',
     cwe: rule.cwe,
     owasp: rule.owasp,
     file: rel,
@@ -161,10 +162,13 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
   const stats = { files: 0, bytes: 0, languages: {} };
   const only = onlyFiles ? new Set(onlyFiles.map((f) => f.replace(/\\/g, '/'))) : null;
   const flows = [];
+  // What one file leaves open, another may settle: a sender check in a helper, a later migration, the schema itself.
+  const settled = { sender: false, keys: false, schema: false };
   for (const f of walk(root, { ignore: cfg.ignore || [], includeTests: cfg.includeTests })) {
     // A changed helper can open a hole in a file that did not change, so data flow always reads the whole project.
     const skip = only && !only.has(f.rel);
-    if (skip && !followsFlow(f.lang)) continue;
+    const isSchema = /\.(?:sql|prisma)$/.test(f.rel);
+    if (skip && !followsFlow(f.lang) && !isSchema) continue;
     let text;
     try {
       text = readText(f.abs);
@@ -173,6 +177,11 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
     }
     if (text == null) continue;
     if (cfg.flow !== false && followsFlow(f.lang) && flows.length < MAX_FLOW_FILES) flows.push(analyzeFile(f.rel, text, f.lang));
+    if (f.lang !== 'markdown') {
+      settled.sender ||= CHECKS_SENDER.test(text);
+      settled.keys ||= KEY_ENDS_LATER.test(text);
+      settled.schema ||= f.rel.endsWith('.prisma');
+    }
     if (skip) continue;
     stats.files++;
     stats.bytes += f.size;
@@ -189,7 +198,8 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
   }
   // Same rule on the same line twice (e.g. two patterns) is one finding.
   const seen = new Set();
-  const unique = findings.filter((x) => (seen.has(x.id) ? false : seen.add(x.id)));
+  const open = findings.filter((x) => !(x.ruleId === 'NMS-WEB-085' && settled.sender) && !(x.ruleId === 'NMS-WEB-086' && (settled.keys || (settled.schema && !x.file.endsWith('.prisma')))));
+  const unique = open.filter((x) => (seen.has(x.id) ? false : seen.add(x.id)));
   unique.sort((a, b) => sevNum(b.severity) - sevNum(a.severity) || a.file.localeCompare(b.file) || a.line - b.line);
   return { findings: unique, stats };
 }
