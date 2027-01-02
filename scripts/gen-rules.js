@@ -20,14 +20,12 @@ for (const cat of ['secrets', 'injection', 'data-flow', 'web', 'crypto', 'ai', '
   const list = RULES.filter((r) => r.category === cat).sort((a, b) => a.id.localeCompare(b.id));
   out.push(`## ${NAME[cat]}`, '');
   if (NOTE[cat]) out.push(NOTE[cat], '');
-  // A category can hold both kinds, and each kind has its own columns.
-  for (const explained of [true, false]) {
-    const part = list.filter((r) => !!r.why === explained || (cat !== 'infrastructure' && explained === list.some((x) => x.why)));
-    if (!part.length || (cat !== 'infrastructure' && explained !== list.some((x) => x.why))) continue;
-    out.push(explained ? '| ID | Severity | Rule | CWE | Why it matters | Fix |' : '| ID | Severity | Rule | CWE | OWASP | Languages |', '|---|---|---|---|---|---|');
-    for (const r of part) out.push(`| ${r.id} | ${r.severity} | ${cell(r.title)} | ${r.cwe || ''} | ${explained ? `${cell(r.why)} | ${cell(r.fix)}` : `${r.owasp || ''} | ${r.langs.join(', ')}`} |`);
-    out.push('');
-  }
+  // Line patterns name their languages. Checks that read a whole file explain themselves.
+  const whole = ['data-flow', 'ci', 'agent'].includes(cat) ? list : list.filter((r) => r.why);
+  const byLine = list.filter((r) => !whole.includes(r));
+  if (byLine.length) out.push('| ID | Severity | Rule | CWE | OWASP | Languages |', '|---|---|---|---|---|---|', ...byLine.map((r) => `| ${r.id} | ${r.severity} | ${cell(r.title)} | ${r.cwe || ''} | ${r.owasp || ''} | ${r.langs.join(', ')} |`), '');
+  if (byLine.length && whole.length) out.push('Judged on the whole file, and on the rest of the project where that settles it:', '');
+  if (whole.length) out.push('| ID | Severity | Rule | CWE | Why it matters | Fix |', '|---|---|---|---|---|---|', ...whole.map((r) => `| ${r.id} | ${r.severity} | ${cell(r.title)} | ${r.cwe || ''} | ${cell(r.why)} | ${cell(r.fix)} |`), '');
 }
 for (const [title, prefix, list] of [['Dependency checks', 'NMS-DEP', DEPS], ['MCP config checks', 'NMS-MCP', MCP]]) out.push(`## ${title}`, '', '| ID | Check |', '|---|---|', ...list.map((x, i) => `| ${prefix}-${String(i + 1).padStart(3, '0')} | ${x} |`), '');
 out.push('## Where the ideas come from', '', 'The checks are written for NEMESIS. These projects and write-ups shaped which weaknesses it looks for: [zizmor](https://github.com/zizmorcore/zizmor) (MIT) and [poutine](https://github.com/boostsecurityio/poutine) (Apache-2.0) for workflows, [Trail of Bits skills](https://github.com/trailofbits/skills) for agents in CI and for fail-open defaults, [gitleaks](https://github.com/gitleaks/gitleaks) (MIT) for credential formats, [GuardDog](https://github.com/DataDog/guarddog) (Apache-2.0) for install scripts, [Agent Scan](https://github.com/snyk/agent-scan) (Apache-2.0) for risky MCP combinations, [Squawk](https://github.com/sbdchd/squawk) (Apache-2.0) and [strong_migrations](https://github.com/ankane/strong_migrations) (MIT) for database migrations, [KubeLinter](https://github.com/stackrox/kube-linter) (Apache-2.0) and [kube-score](https://github.com/zegl/kube-score) (MIT) for Kubernetes, [Gixy](https://github.com/dvershinin/gixy) (MPL-2.0) for nginx, [flake8-async](https://github.com/python-trio/flake8-async) (MIT) and [Unfault](https://unfault.dev) for code under load, and the [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) and [EPSS](https://www.first.org/epss/) data feeds.', '');

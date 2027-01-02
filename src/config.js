@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { SEVERITY_ORDER } from './util/log.js';
 
 // Settings resolve in this order, highest first:
 // command-line flag > environment variable > project .nemesis.json > global ~/.nemesis/config.json > default.
@@ -65,6 +66,10 @@ export function loadConfig(root, flags = {}) {
   if (flags.ignore) cli.ignore = [].concat(project.ignore || [], flags.ignore);
 
   const cfg = { ...DEFAULTS, ...global, ...project, ...env, ...cli };
+  cfg.failOn = String(cfg.failOn).toLowerCase();
+  if (cfg.failOn !== 'none' && !SEVERITY_ORDER.includes(cfg.failOn)) {
+    throw new Error(`fail-on must be one of ${SEVERITY_ORDER.join(', ')} or none, not "${cfg.failOn}"`);
+  }
   cfg.maxVerify = Number(cfg.maxVerify);
   cfg.concurrency = Math.max(1, Math.min(16, Number(cfg.concurrency) || 4));
   cfg.minConfidence = Number(cfg.minConfidence);

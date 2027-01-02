@@ -4,6 +4,7 @@ import { WORKSPACE_CHECKS } from '../../audit/workspace.js';
 import { DEPLOY_CHECKS } from '../../audit/deploy.js';
 import { RUNTIME_CHECKS } from '../../audit/runtime.js';
 import { MIGRATION_CHECKS } from '../../audit/migrations.js';
+import { BOUNDARY_CHECKS } from '../../audit/boundary.js';
 
 // Ids are part of people's suppressions, so they are written out and never renumbered.
 const CI = {
@@ -21,6 +22,10 @@ const AGT = {
   'devcontainer-host-command': '010', 'install-script-payload': '011', 'preinstall-script': '012', 'mcp-attack-tools': '013', 'mcp-open-to-network': '014',
   'hidden-text': '020', 'hidden-instruction': '021', 'agent-exfil-instruction': '022', 'agent-remote-instruction': '023',
   'link-to-agent-config': '030',
+};
+const WEB = {
+  'secret-follows-address': '081', 'open-first-setup': '082', 'two-factor-replaced-early': '083', 'private-peer-is-proxy': '084',
+  'inbound-email-unverified': '085', 'api-key-never-ends': '086', 'webhook-answered-first': '087',
 };
 
 const IAC = {
@@ -60,11 +65,14 @@ export const AUDITS = {};
 const add = (checks, ids, prefix, langs, { owasp, confidence = 0.85 } = {}) => {
   for (const [name, c] of Object.entries(checks)) {
     if (!ids[name]) throw new Error(`no rule id for the ${name} check`);
-    AUDITS[name] = { id: `${prefix}-${ids[name]}`, langs, audit: true, title: c.title, severity: c.severity, cwe: c.cwe, owasp: owasp || (/agent|hidden/.test(name) ? 'LLM01' : 'A08'), confidence, why: c.why, fix: c.fix };
+    AUDITS[name] = { id: `${prefix}-${ids[name]}`, langs, audit: true, title: c.title, severity: c.severity, cwe: c.cwe, owasp: owasp || c.owasp || (/agent|hidden/.test(name) ? 'LLM01' : 'A08'), confidence: c.confidence || confidence, why: c.why, fix: c.fix };
   }
 };
 add({ ...WORKFLOW_CHECKS, ...DEPENDABOT_CHECKS }, CI, 'NMS-CI', ['yaml']);
 add(WORKSPACE_CHECKS, AGT, 'NMS-AGT', ['json', 'toml', 'markdown']);
+const { 'base-image-ended': image, ...boundary } = BOUNDARY_CHECKS;
+add(boundary, WEB, 'NMS-WEB', ['js', 'ts', 'py', 'php', 'go', 'rb', 'java', 'kotlin', 'cs', 'sql']);
+add({ 'base-image-ended': image }, { 'base-image-ended': '060' }, 'NMS-IAC', ['docker', 'yaml']);
 
 add(DEPLOY_CHECKS, IAC, 'NMS-IAC', ['yaml', 'terraform', 'ini'], { owasp: 'A05' });
 add(RUNTIME_CHECKS, RUN, 'NMS-RUN', ['js', 'ts', 'py', 'go', 'php', 'json', 'docker'], { owasp: 'A04', confidence: 0.7 });

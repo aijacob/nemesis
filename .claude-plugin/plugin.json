@@ -1,6 +1,6 @@
 {
   "name": "nemesis",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "N.E.M.E.S.I.S. AI security agent: scan and verify code, fix findings as PRs, audit dependencies and MCP setups, red-team LLM apps. Zero telemetry.",
   "author": {
     "name": "Athul Iyju Jacob",
@@ -8,6 +8,6 @@
   },
   "homepage": "https://github.com/aijacob/nemesis",
   "repository": "https://github.com/aijacob/nemesis",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": ["security", "sast", "red-team", "prompt-injection", "mcp", "sbom", "vulnerability"]
 }

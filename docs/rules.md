@@ -1,6 +1,6 @@
 # Detection rules
 
-323 rules. Generated from `src/scan/rules/` and `src/audit/` by `npm run docs`; do not edit by hand. Run `nemesis rules` for the list in your version.
+331 rules. Generated from `src/scan/rules/` and `src/audit/` by `npm run docs`; do not edit by hand. Run `nemesis rules` for the list in your version.
 
 Every match is a **candidate**. With a model connected, each one is verified (and high or critical ones challenged by an independent session) before it is reported as confirmed.
 
@@ -174,6 +174,18 @@ Request input followed through variables, helper functions and imports to a dang
 | NMS-WEB-079 | medium | Request handler loads data with no user (skips the visibility filter) | CWE-862 | A01 | go |
 | NMS-WEB-080 | medium | One-time token looked up and deleted in separate steps (can be redeemed twice) | CWE-367 | A07 | * |
 
+Judged on the whole file, and on the rest of the project where that settles it:
+
+| ID | Severity | Rule | CWE | Why it matters | Fix |
+|---|---|---|---|---|---|
+| NMS-WEB-081 | medium | Saved secret kept when the address it is sent to changes | CWE-522 | The settings form shows a mask instead of the secret, and saving the mask keeps the stored value. The server address in the same form can change at the same time, so anyone who can edit the settings points it at their own server and receives the API key, mail password or client secret they were never shown. | When the host, URL or issuer differs from the saved one, ask for the secret again and refuse the mask. Compare scheme, host and port before restoring the stored value, in test-connection endpoints too. |
+| NMS-WEB-082 | high | First visitor to a new server becomes the administrator | CWE-306 | While there are no users, the setup or sign-up handler creates an administrator for whoever asks. A new server on a public address is found by scanners within minutes, so a stranger can claim it before its owner does. The same happens again if the users table is ever empty. | Require a one-time setup code that only the person at the server can read: print it in the server log or take it from an environment variable, compare it in constant time and throw it away after use. Creating the first administrator from the command line works too. |
+| NMS-WEB-083 | medium | Starting two-step setup switches the current one off | CWE-308 | The handler that begins setup stores a new secret over the one in use and marks two-step verification as off. Someone with a stolen session only has to open the setup page to remove the second step, and a person who stops halfway loses their protection without noticing. | Keep the new secret apart (`totp_pending_secret`) and swap it in only after a code made with it is accepted. Ask for the password, and a current code when two-step verification is on, before setup, disabling or new recovery codes. |
+| NMS-WEB-084 | medium | Every private address is trusted as the proxy | CWE-348 | X-Forwarded-For is believed whenever the connection comes from a private or loopback address. Another container, a colleague on the same network or a published Docker port (where every visitor seems to come from the bridge address) can then write any client IP, which defeats rate limits, lockouts, IP blocks and audit logs. | Trust the header only from proxies named in a setting (`TRUSTED_PROXIES`, as addresses or ranges), use the connection address when the setting is empty, and walk the header from the right. |
+| NMS-WEB-085 | medium | Incoming email matched to a person by its From address alone | CWE-290 | Anyone can write any From address. The mail is matched to a customer or user without reading whether SPF, DKIM or DMARC passed, so a forged message lands in that person's history and can join their conversation, get replies with their details or trigger actions in their name. | Read the Authentication-Results header your own mail server added (the topmost one with its name) or check DKIM yourself. Treat a message without a pass for the From domain as unverified: label it, give it its own record and keep it out of existing threads. |
+| NMS-WEB-086 | low | API keys have no end date | CWE-613 | The table that stores the keys this app hands out has no expiry column. A key that leaks in a log, an old laptop or a former supplier's system works for ever, and nobody is prompted to replace it. | Add `expires_at`, check it on every request, offer a default such as 90 days when a key is made, and show when each key was last used. Limit what each key may do as well. |
+| NMS-WEB-087 | medium | Webhook answered before the event is saved | CWE-754 | The handler says 200 and only then stores the event. If the process restarts or the database refuses the write in between, the sender believes it was delivered and never sends it again: a lost payment, message or cancellation that leaves no trace. | Check the signature, write the raw event to a table or durable queue, then answer 200, and work on it from there. Answer with an error when the write fails so the sender tries again, and skip event ids you already have. |
+
 ## Cryptography
 
 | ID | Severity | Rule | CWE | OWASP | Languages |
@@ -273,6 +285,20 @@ The workflow is read as a structure, so a check can combine the trigger, the per
 
 Kubernetes, Helm, Terraform, Compose and nginx files are read as a structure. The others are line patterns.
 
+| ID | Severity | Rule | CWE | OWASP | Languages |
+|---|---|---|---|---|---|
+| NMS-IAC-001 | low | Container runs as root (no USER instruction) | CWE-250 | A05 | docker |
+| NMS-IAC-002 | medium | Remote script piped to a shell during build | CWE-494 | A08 | docker, shell, yaml, make |
+| NMS-IAC-003 | medium | Secret passed through ENV or ARG in a Dockerfile | CWE-538 | A05 | docker |
+| NMS-IAC-004 | info | Base image uses the latest tag | CWE-1104 | A06 | docker |
+| NMS-IAC-005 | high | Privileged container or host namespace | CWE-250 | A05 | yaml |
+| NMS-IAC-010 | high | Storage bucket or resource open to the public | CWE-732 | A01 | terraform, yaml, json |
+| NMS-IAC-011 | high | Security group open to the internet on a sensitive port | CWE-284 | A05 | terraform |
+| NMS-IAC-012 | medium | Encryption at rest disabled | CWE-311 | A02 | terraform |
+| NMS-IAC-013 | high | IAM policy allows all actions on all resources | CWE-269 | A01 | terraform, json, yaml |
+
+Judged on the whole file, and on the rest of the project where that settles it:
+
 | ID | Severity | Rule | CWE | Why it matters | Fix |
 |---|---|---|---|---|---|
 | NMS-IAC-020 | low | Kubernetes workload may run as root | CWE-250 | Nothing here stops the container from running as root, so a bug in the app is a bug with root rights inside the container. | Set `securityContext: { runAsNonRoot: true, allowPrivilegeEscalation: false }` on the pod or container. |
@@ -311,18 +337,7 @@ Kubernetes, Helm, Terraform, Compose and nginx files are read as a structure. Th
 | NMS-IAC-053 | high | nginx lets every website read signed-in answers | CWE-942 | The answer repeats whatever origin asked and allows cookies, so any page your user opens can read their data. | Use a `map` with your own addresses, and send the header only for those. |
 | NMS-IAC-054 | high | Visitor chooses where nginx connects to | CWE-918 | The target comes from the request, so anyone can use your server to reach your internal network or the cloud metadata service. | Name the target yourself, or pick it from a `map` with fixed entries. |
 | NMS-IAC-055 | low | nginx status page open to everyone | CWE-497 | It shows how busy the server is, which helps to time an attack. | Add `allow 127.0.0.1; deny all;` to that location. |
-
-| ID | Severity | Rule | CWE | OWASP | Languages |
-|---|---|---|---|---|---|
-| NMS-IAC-001 | low | Container runs as root (no USER instruction) | CWE-250 | A05 | docker |
-| NMS-IAC-002 | medium | Remote script piped to a shell during build | CWE-494 | A08 | docker, shell, yaml, make |
-| NMS-IAC-003 | medium | Secret passed through ENV or ARG in a Dockerfile | CWE-538 | A05 | docker |
-| NMS-IAC-004 | info | Base image uses the latest tag | CWE-1104 | A06 | docker |
-| NMS-IAC-005 | high | Privileged container or host namespace | CWE-250 | A05 | yaml |
-| NMS-IAC-010 | high | Storage bucket or resource open to the public | CWE-732 | A01 | terraform, yaml, json |
-| NMS-IAC-011 | high | Security group open to the internet on a sensitive port | CWE-284 | A05 | terraform |
-| NMS-IAC-012 | medium | Encryption at rest disabled | CWE-311 | A02 | terraform |
-| NMS-IAC-013 | high | IAM policy allows all actions on all resources | CWE-269 | A01 | terraform, json, yaml |
+| NMS-IAC-060 | medium | Container built on a version that no longer gets security fixes | CWE-1104 | The base image, or the system inside it, is past its end-of-life date. New holes in its packages stay open however often you rebuild, and package scanners may say nothing because no fix exists. | Move to a supported version, rebuild, and let Dependabot or Renovate watch the Dockerfile. Dates are on https://endoflife.date. |
 
 ## Database migrations
 

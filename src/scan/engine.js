@@ -9,6 +9,7 @@ import { auditWorkspaceFile, isWorkspaceFile, auditLink } from '../audit/workspa
 import { auditDeploy, readsDeploy } from '../audit/deploy.js';
 import { auditRuntime } from '../audit/runtime.js';
 import { auditMigrations, isMigration } from '../audit/migrations.js';
+import { auditBoundary, CHECKS_SENDER, KEY_ENDS_LATER } from '../audit/boundary.js';
 
 // Longer lines are minified or generated. They are skipped everywhere, because a pattern that is fine on
 // ordinary code can take minutes on one enormous line, and a repository could use that to stall a scan.
@@ -119,7 +120,7 @@ export function scanText(rel, text, lang, { suppressed = new Set() } = {}) {
       if (rule.once) break;
     }
   }
-  if (!audited) return findings;
+  if (!audited?.results.length) return findings;
   const extra = audited.results.map((r) => auditFinding(rel, r, lines)).filter((f) => f && !suppressed.has(f.id) && !ignoredInline(lines, f.line - 1, f.ruleId));
   const taken = new Set(extra.map((f) => f.line));
   return [...findings.filter((f) => !(taken.has(f.line) && OVERLAPS.has(f.ruleId))), ...extra];
@@ -134,7 +135,7 @@ function auditFile(rel, text, lang) {
     return results && { pipeline: true, results };
   }
   if (isDependabotFile(rel)) return { results: auditDependabot(text) || [] };
-  const results = [...(isWorkspaceFile(rel) ? auditWorkspaceFile(rel, text) : []), ...auditDeploy(rel, text), ...auditRuntime(rel, lang, text)];
+  const results = [...(isWorkspaceFile(rel) ? auditWorkspaceFile(rel, text) : []), ...auditDeploy(rel, text), ...auditRuntime(rel, lang, text), ...auditBoundary(rel, lang, text)];
   return { deploy: readsDeploy(rel, text), results };
 }
 
@@ -146,7 +147,7 @@ function auditFinding(rel, r, lines = []) {
     ruleId: rule.id,
     title: rule.title,
     severity: r.severity,
-    category: { CI: 'ci', IAC: 'infrastructure', RUN: 'reliability', MIG: 'migrations' }[rule.id.split('-')[1]] || 'agent',
+    category: { CI: 'ci', WEB: 'web', IAC: 'infrastructure', RUN: 'reliability', MIG: 'migrations' }[rule.id.split('-')[1]] || 'agent',
     cwe: rule.cwe,
     owasp: rule.owasp,
     file: rel,
@@ -166,10 +167,13 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
   const only = onlyFiles ? new Set(onlyFiles.map((f) => f.replace(/\\/g, '/'))) : null;
   const flows = [];
   const migrations = [];
+  // What one file leaves open, another may settle: a sender check in a helper, a later migration, the schema itself.
+  const settled = { sender: false, keys: false, schema: false };
   for (const f of walk(root, { ignore: cfg.ignore || [], includeTests: cfg.includeTests })) {
     // A changed helper can open a hole in a file that did not change, so data flow always reads the whole project.
     const skip = only && !only.has(f.rel);
-    if (skip && !followsFlow(f.lang) && !isMigration(f.rel)) continue;
+    const isSchema = /\.(?:sql|prisma)$/.test(f.rel);
+    if (skip && !followsFlow(f.lang) && !isSchema && !isMigration(f.rel)) continue;
     let text;
     try {
       text = readText(f.abs);
@@ -180,6 +184,11 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
     if (cfg.flow !== false && followsFlow(f.lang) && flows.length < MAX_FLOW_FILES) flows.push(analyzeFile(f.rel, text, f.lang));
     // Which migrations are the newest can only be told from all of them.
     if (isMigration(f.rel)) migrations.push({ path: f.rel, text });
+    if (f.lang !== 'markdown') {
+      settled.sender ||= CHECKS_SENDER.test(text);
+      settled.keys ||= KEY_ENDS_LATER.test(text);
+      settled.schema ||= f.rel.endsWith('.prisma');
+    }
     if (skip) continue;
     stats.files++;
     stats.bytes += f.size;
@@ -202,7 +211,8 @@ export async function scanRepo(root, cfg, { files: onlyFiles, suppressed = new S
   }
   // Same rule on the same line twice (e.g. two patterns) is one finding.
   const seen = new Set();
-  const unique = findings.filter((x) => (seen.has(x.id) ? false : seen.add(x.id)));
+  const open = findings.filter((x) => !(x.ruleId === 'NMS-WEB-085' && settled.sender) && !(x.ruleId === 'NMS-WEB-086' && (settled.keys || (settled.schema && !x.file.endsWith('.prisma')))));
+  const unique = open.filter((x) => (seen.has(x.id) ? false : seen.add(x.id)));
   unique.sort((a, b) => sevNum(b.severity) - sevNum(a.severity) || a.file.localeCompare(b.file) || a.line - b.line);
   return { findings: unique, stats };
 }
