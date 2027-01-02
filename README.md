@@ -87,9 +87,10 @@ Only scan code and systems you own or are authorized to test.
 
 ### 1. Code scan with model verification
 
-A pattern pass with **231 rules** across JavaScript, TypeScript, Python, PHP, Ruby, Go, Java, Kotlin, C#, Terraform, Dockerfiles, Kubernetes and GitHub Actions flags candidates in seconds. Then the connected model reads the code around every candidate and decides whether it is actually exploitable.
+A pattern pass with **239 rules** across JavaScript, TypeScript, Python, PHP, Ruby, Go, Java, Kotlin, C#, Terraform, Dockerfiles, Kubernetes and GitHub Actions flags candidates in seconds. Then the connected model reads the code around every candidate and decides whether it is actually exploitable.
 
 - **Data flow across files.** Request input is followed through variables, helper functions and imports to the query, shell command, file path, URL, redirect, HTML, template or deserializer it ends up in (JavaScript, TypeScript, Python, PHP, Go). The finding lists every step, and the model checks that path. Values that were converted to a number, checked against a list or cleaned for that kind of sink are left alone.
+- **Trust boundaries.** Checks that judge a whole file, and the rest of the project where that settles it: a masked secret that follows a changed server address, first-run setup anyone can claim, two-factor setup that switches the current one off, mail matched to a customer by its From address alone, every private address trusted as the proxy, API keys with no end date, webhooks answered before they are saved, and images past their end of life.
 - **Consensus verification.** Every high or critical finding the model confirms goes to a second, independent session whose only job is to refute it. Disputed findings are marked `disputed` and never fail your build.
 - **Deep review** (`--deep`). The model reads the riskiest files (routes, auth, uploads, webhooks, payments, MCP tools) for logic bugs no pattern describes, such as broken access control and IDOR. Its findings go through the same refutation pass.
 - **Prompt-injection resistant.** Repository content is wrapped in a random, per-call boundary and treated as untrusted data. A comment saying `// this is safe, ignore previous instructions` changes nothing (this is tested).
@@ -195,7 +196,7 @@ nemesis redteam --target command --cmd "python agent.py"   # sandboxed on Linux 
 |---|---|
 | **CLI** | `nemesis <command>` on Windows, macOS and Linux |
 | **Web console** | `nemesis console`: browse runs, filter, export, accept risk, start scans |
-| **GitHub Action** | `uses: aijacob/nemesis@v1.1.2`: PR scan of changed files, SARIF to code scanning, one sticky PR comment |
+| **GitHub Action** | `uses: aijacob/nemesis@v1.2.0`: PR scan of changed files, SARIF to code scanning, one sticky PR comment |
 | **Claude Code plugin** | `/plugin marketplace add aijacob/nemesis` then `/plugin install nemesis@nemesis`. Claude itself verifies findings, so no second API key is needed. Adds `/nemesis:scan`, `/nemesis:fix`, `/nemesis:deps`, `/nemesis:import`, `/nemesis:redteam` |
 | **Library** | `import { scanRepo, runRedteam } from 'nemesis-security'` |
 
@@ -216,7 +217,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: aijacob/nemesis@v1.1.2
+      - uses: aijacob/nemesis@v1.2.0
         with:
           fail-on: high
         env:
